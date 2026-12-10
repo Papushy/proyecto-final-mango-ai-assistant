@@ -1,0 +1,7 @@
+
+# APM dependencies
+apm_modules/
+
+# Secrets
+.env
+.env.local

@@ -14,7 +14,7 @@ Fuente: docs/CONSTITUTION.md, sección «Datos personales»
 
 ## 1. Descripción del tratamiento y sus fines
 
-- **Datos que se guardan:** solo rutinas de entrenamiento: el día y el nombre de cada rutina, y el nombre, las series, las repeticiones, el peso y el orden de cada ejercicio. Se guardan en un fichero SQLite en el ordenador del usuario (`src-server/database/data/mango.db`), fuera del repositorio.
+- **Datos que se guardan:** solo rutinas de entrenamiento: el día y el nombre de cada rutina, y el nombre, las series, las repeticiones, el peso y el orden de cada ejercicio. Se guardan en un fichero SQLite en el ordenador del usuario (`src-server/app/data/dao_implementation/create_database/data/mango.db`), fuera del repositorio.
 - **Datos que no se guardan:** lo que el usuario cuenta de su cuerpo o su estado (lesiones, dolor, cansancio). El modelo local lo recibe durante la conversación y el asistente no lo recuerda entre conversaciones.
 - **Fines:** recordar la rutina de cada día y dar consejos orientativos sobre lo que el usuario comenta.
 - **Sistemas:** app móvil Tauri 2, servidor local, modelo local en Ollama y conexión por Tailscale desde fuera de casa.
@@ -55,7 +55,7 @@ Fuente: .claude/skills/data-protection-guideline/assets/checklist.md; entrevista
 | Servicios externos sin nombrar | El sistema no llama a servicios externos; cualquier servicio nuevo se nombra en la spec | Prevista, no implementada |
 | Valores por defecto permisivos | Cada campo nuevo se recoge solo si una finalidad escrita lo necesita | Prevista, no implementada |
 
-Fuente: docs/CONSTITUTION.md, sección «Principios»; entrevista (2026-12-11); src-server/database/queries/ y src-server/database/tests/test_esquemas.py
+Fuente: docs/CONSTITUTION.md, sección «Principios»; entrevista (2026-12-11); src-server/app/data/dao_implementation/create_database/queries/ y src-server/app/data/dao_implementation/create_database/tests/test_schemas.py
 
 > **Hueco:** De estas medidas, solo está implementada la parte de la base de datos de la primera. El resto espera al código del agente, de los registros del servidor y de la conexión remota.
 

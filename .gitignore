@@ -12,7 +12,7 @@ apm_modules/
 .vscode
 .mcp.json
 # Servidor
-src-server/database/data/
+src-server/app/data/dao_implementation/create_database/data/
 __pycache__/
 .pytest_cache/
 .venv/

@@ -9,7 +9,7 @@ Asistente de IA móvil para gestionar rutinas de entrenamiento por conversación
 
 Fuente: docs/CONSTITUTION.md, secciones «Objetivo» y «Alcance»; entrevista (2026-12-11)
 
-> **Hueco:** Aún no hay código, así que el sistema está descrito como diseño.
+> **Hueco:** Del sistema solo existe la base de datos del servidor; el resto está descrito como diseño.
 
 ## Uso previsto y fuera de uso
 

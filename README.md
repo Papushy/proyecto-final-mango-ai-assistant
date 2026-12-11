@@ -2,7 +2,7 @@
 
 Asistente de IA móvil que guarda, edita, elimina y consulta rutinas de entrenamiento por conversación. La app Tauri 2 corre en el móvil; el servidor, la base de datos y el modelo de IA corren en tu ordenador, y el móvil se conecta a él también fuera de casa.
 
-> **Estado:** el proyecto está en fase de diseño. Todavía no hay código, así que los requisitos y el arranque describen el stack previsto.
+> **Estado:** del servidor existe la base de datos: los esquemas de las tablas de rutinas y ejercicios y la función que crea el fichero. La API, el agente y la app aún no existen, así que el resto de los requisitos y del arranque describe el stack previsto.
 
 ## Requisitos
 
@@ -14,11 +14,23 @@ Asistente de IA móvil que guarda, edita, elimina y consulta rutinas de entrenam
 
 ## Arranque
 
-El arranque se completará cuando exista el código. El orden previsto es:
+El arranque se completa a medida que se crea cada parte. El orden es:
 
 ### 1. Servidor local
 
-Instalar las dependencias de Python, descargar el modelo con Ollama y arrancar FastAPI en el ordenador.
+Para instalar las dependencias del servidor y ejecutar sus tests, desde `src-server/`:
+
+```sh
+python -m venv .venv
+.venv/Scripts/python -m pip install -r requirements.txt
+.venv/Scripts/python -m pytest -q
+```
+
+En Linux y macOS, el intérprete del entorno es `.venv/bin/python`.
+
+La base de datos es el fichero `src-server/database/data/mango.db`, que no se sube al repositorio. Lo crea la función `inicializar_base` de `database/inicializar.py` si no existe, y no toca uno que ya existe. El servidor la llamará al arrancar; hoy la usan los tests.
+
+Falta descargar el modelo con Ollama y arrancar FastAPI en el ordenador: esa parte aún no existe.
 
 ### 2. App móvil
 
@@ -42,6 +54,7 @@ El fichero `.env` es local y no se sube al repositorio. [`.env.example`](.env.ex
 ## Documentación
 
 - [`docs/CONSTITUTION.md`](docs/CONSTITUTION.md): objetivo, alcance, principios y datos personales.
+- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md): mapa de capas y dónde va cada archivo.
 - [`docs/CONTRIBUTING.md`](docs/CONTRIBUTING.md): cómo proponer cambios.
 - [`AGENTS.md`](AGENTS.md): reglas para agentes de IA.
 

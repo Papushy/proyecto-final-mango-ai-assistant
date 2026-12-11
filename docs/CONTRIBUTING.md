@@ -29,7 +29,10 @@ Mango AI Assistant es un asistente de IA móvil para gestionar rutinas de entren
 
 ## Comprobaciones antes de pedir revisión
 
-Los comandos se fijarán cuando exista el código. El stack previsto usa `npm test` para la app y `pytest` para el servidor. Antes de pedir revisión, los tests pasan y la documentación afectada está al día.
+Antes de pedir revisión, los tests pasan, las fronteras entre capas se cumplen y la documentación afectada está al día.
+
+- Servidor, desde `server/`: `pytest` y `lint-imports`. En Windows, sin activar el entorno virtual: `.venv/Scripts/python -m pytest -q` y `.venv/Scripts/lint-imports`.
+- App: `npm test`, cuando exista su código.
 
 ## Licencia
 

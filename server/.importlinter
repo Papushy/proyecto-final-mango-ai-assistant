@@ -1,0 +1,19 @@
+[importlinter]
+root_package = mango
+
+[importlinter:contract:servicios-no-importan-infraestructura]
+name = Los servicios no importan la infraestructura ni la raíz de composición
+type = forbidden
+source_modules =
+    mango.servicios
+forbidden_modules =
+    mango.infraestructura
+    mango.arranque
+
+[importlinter:contract:infraestructura-no-importa-arranque]
+name = La infraestructura no importa la raíz de composición
+type = forbidden
+source_modules =
+    mango.infraestructura
+forbidden_modules =
+    mango.arranque

@@ -7,13 +7,25 @@ Objetivo, alcance y principios: [docs/CONSTITUTION.md](docs/CONSTITUTION.md).
 ## Documentos
 
 - [docs/CONSTITUTION.md](docs/CONSTITUTION.md): objetivo, alcance, principios y datos personales.
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): mapa de capas, rutas, catálogo de errores y verificación de fronteras.
 
 ## Comandos
 
-El proyecto aún no tiene código. Stack previsto: app Tauri 2 con frontend en TypeScript, y servidor local en Python con FastAPI, SQLite y Ollama. Los comandos se fijan al crear cada parte:
+Stack: app Tauri 2 con frontend en TypeScript, y servidor local en Python con FastAPI, SQLite y Ollama. Hoy solo existe la base de datos de rutinas del servidor, en `server/`; la app, la API y el agente aún no existen.
+
+Servidor, con los comandos lanzados desde `server/` y un entorno virtual en `server/.venv/`:
+
+- Instalar: `pip install -r requirements.txt`.
+- Probar: `pytest`.
+- Comprobar las fronteras entre capas: `lint-imports`.
+- Llenar una base sin rutinas con la semana de ejemplo de la demo: `python semilla.py [ruta]`. Sin ruta usa `server/data/mango.db`.
+
+En Windows, sin activar el entorno: `.venv/Scripts/python -m pytest -q` y `.venv/Scripts/lint-imports`.
+
+Previstos, se fijan al crear cada parte:
 
 - Instalar, probar y arrancar la app móvil: `npm install`, `npm test` y `npm run tauri android dev`.
-- Instalar, probar y arrancar el servidor: `pip install -r requirements.txt`, `pytest` y `uvicorn main:app`.
+- Arrancar la API del servidor: `uvicorn main:app`.
 
 ## Cómo se trabaja
 

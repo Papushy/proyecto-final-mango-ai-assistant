@@ -2,7 +2,7 @@
 
 Asistente de IA móvil que guarda, edita, elimina y consulta rutinas de entrenamiento por conversación. La app Tauri 2 corre en el móvil; el servidor, la base de datos y el modelo de IA corren en tu ordenador, y el móvil se conecta a él también fuera de casa.
 
-> **Estado:** el proyecto está en fase de diseño. Todavía no hay código, así que los requisitos y el arranque describen el stack previsto.
+> **Estado:** el proyecto está en desarrollo. Hoy existe la base de datos de rutinas del servidor, en `server/`: crear, editar, eliminar y consultar rutinas sobre SQLite, con una semilla de demo. La API, el agente y la app aún no existen; los requisitos y el arranque que les tocan describen el stack previsto.
 
 ## Requisitos
 
@@ -14,11 +14,32 @@ Asistente de IA móvil que guarda, edita, elimina y consulta rutinas de entrenam
 
 ## Arranque
 
-El arranque se completará cuando exista el código. El orden previsto es:
+El servidor local ya tiene su base de datos de rutinas. La API con FastAPI, el modelo con Ollama, la app y la conexión remota se completarán cuando exista su código.
 
 ### 1. Servidor local
 
-Instalar las dependencias de Python, descargar el modelo con Ollama y arrancar FastAPI en el ordenador.
+Desde `server/`, crea un entorno virtual, instala las dependencias y pasa las comprobaciones:
+
+```sh
+cd server
+python -m venv .venv
+# Windows: .venv\Scripts\activate · Linux y macOS: source .venv/bin/activate
+pip install -r requirements.txt
+pytest
+lint-imports
+```
+
+La base de datos vive en `server/data/mango.db`. Se crea sola, con sus tablas, la primera vez que el servidor la abre, y cada vez que la abre aplica los scripts de esquema pendientes. Git ignora la carpeta `server/data/`, así que la base no se sube al repositorio.
+
+Para la demo, la semilla llena una base sin rutinas con una semana de ejemplo:
+
+```sh
+python semilla.py [ruta]
+```
+
+Sin ruta usa `server/data/mango.db`. Es opcional y no se ejecuta al arrancar. Si la base ya tiene rutinas, no crea nada, avisa y termina con error.
+
+Previsto: descargar el modelo con Ollama y arrancar FastAPI en el ordenador.
 
 ### 2. App móvil
 
@@ -42,6 +63,7 @@ El fichero `.env` es local y no se sube al repositorio. [`.env.example`](.env.ex
 ## Documentación
 
 - [`docs/CONSTITUTION.md`](docs/CONSTITUTION.md): objetivo, alcance, principios y datos personales.
+- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md): mapa de capas, rutas, catálogo de errores y verificación de fronteras.
 - [`docs/CONTRIBUTING.md`](docs/CONTRIBUTING.md): cómo proponer cambios.
 - [`AGENTS.md`](AGENTS.md): reglas para agentes de IA.
 

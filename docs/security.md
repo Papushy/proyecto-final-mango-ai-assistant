@@ -31,16 +31,16 @@ Fuente: entrevista (2026-12-11)
 
 | Id | Amenaza | Activo | Mitigación |
 | --- | --- | --- | --- |
-| T-01 | Inyección de instrucciones | Rutinas y funciones del agente | Prevista: el agente solo puede ejecutar funciones sobre rutinas, con validación de los parámetros, y no tiene acceso a ficheros ni a la red |
-| T-02 | Fuga de datos por las respuestas | Conversación y rutinas | Prevista: el agente solo consulta rutinas guardadas y no memoriza datos de salud; los registros no escriben el texto de la conversación |
-| T-03 | Envenenamiento de datos | Rutinas | Prevista: solo el usuario edita las rutinas, y los cambios pasan por las funciones validadas del servidor |
+| T-01 | Inyección de instrucciones | Rutinas y funciones del agente | Implementada en la capa de datos: el servidor valida los datos de cada rutina antes de guardarla y todas las consultas a SQLite usan parámetros, así que el texto de una rutina nunca se ejecuta como SQL. Prevista en el agente: solo puede ejecutar funciones sobre rutinas, con validación de los parámetros, y no tiene acceso a ficheros ni a la red |
+| T-02 | Fuga de datos por las respuestas | Conversación y rutinas | Implementada en el servidor: no escribe ningún registro, así que tampoco el texto de la conversación. Prevista en el agente: solo consulta rutinas guardadas y no memoriza datos de salud |
+| T-03 | Envenenamiento de datos | Rutinas | Implementada en la capa de datos: cada cambio pasa por el servicio de rutinas, que rechaza días, nombres, series, repeticiones y pesos no válidos antes de guardarlos. Prevista: solo el usuario edita las rutinas, a través de la API y del agente |
 | T-04 | Acceso no autorizado al servidor desde internet | Acceso remoto y rutinas | Prevista: el servidor solo escucha en la interfaz de Tailscale y no se expone a internet |
 | T-05 | Robo o pérdida del móvil | Rutinas y conversación | Sin mitigación decidida |
 | T-06 | Pérdida de las rutinas | Rutinas | Sin mitigación decidida |
 
-Fuente: docs/CONSTITUTION.md, sección «Principios»; entrevista (2026-12-11)
+Fuente: docs/CONSTITUTION.md, sección «Principios»; entrevista (2026-12-11); `server/mango/servicios/rutinas.py` y `server/mango/infraestructura/repositorio_rutinas_sqlite.py`
 
-> **Hueco:** T-05 y T-06 no tienen mitigación. Ninguna mitigación está implementada porque aún no hay código.
+> **Hueco:** T-05 y T-06 no tienen mitigación. T-04, y la parte del agente de T-01, T-02 y T-03, siguen previstas: aún no existen la API, el agente ni la app.
 
 ## Riesgo residual
 

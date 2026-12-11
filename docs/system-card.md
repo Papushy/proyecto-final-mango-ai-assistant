@@ -9,7 +9,7 @@ Asistente de IA móvil para gestionar rutinas de entrenamiento por conversación
 
 Fuente: docs/CONSTITUTION.md, secciones «Objetivo» y «Alcance»; entrevista (2026-12-11)
 
-> **Hueco:** Aún no hay código, así que el sistema está descrito como diseño.
+> **Hueco:** Solo existe la base de datos de rutinas del servidor. La app, la API con FastAPI y el agente aún no tienen código, así que están descritos como diseño.
 
 ## Uso previsto y fuera de uso
 

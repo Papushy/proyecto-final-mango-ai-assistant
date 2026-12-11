@@ -11,3 +11,10 @@ apm_modules/
 .apm-local/
 .vscode
 .mcp.json
+# Python (server)
+.venv/
+__pycache__/
+.pytest_cache/
+
+# Base de datos local del servidor
+server/data/

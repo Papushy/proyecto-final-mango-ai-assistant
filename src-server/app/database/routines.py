@@ -12,6 +12,14 @@ class Routine:
 _SELECT_ROUTINE = "SELECT id, dia, nombre FROM rutinas"
 
 
+def _query(
+    connection: sqlite3.Connection, sql: str, params: tuple
+) -> sqlite3.Cursor:
+    cursor = connection.cursor()
+    cursor.row_factory = None
+    return cursor.execute(sql, params)
+
+
 def _to_routine(row: tuple) -> Routine:
     return Routine(id=row[0], weekday=row[1], name=row[2])
 
@@ -38,22 +46,26 @@ def update_routine(
 
 
 def delete_routine(connection: sqlite3.Connection, routine_id: int) -> bool:
-    connection.execute("DELETE FROM ejercicios WHERE rutina_id = ?", (routine_id,))
     cursor = connection.execute("DELETE FROM rutinas WHERE id = ?", (routine_id,))
-    return cursor.rowcount > 0
+    if cursor.rowcount == 0:
+        return False
+    connection.execute("DELETE FROM ejercicios WHERE rutina_id = ?", (routine_id,))
+    return True
 
 
 def get_routine_by_id(
     connection: sqlite3.Connection, routine_id: int
 ) -> Routine | None:
-    row = connection.execute(
+    row = _query(
+        connection,
         _SELECT_ROUTINE + " WHERE id = ?", (routine_id,)
     ).fetchone()
     return None if row is None else _to_routine(row)
 
 
 def get_routine_by_name(connection: sqlite3.Connection, name: str) -> list[Routine]:
-    rows = connection.execute(
+    rows = _query(
+        connection,
         _SELECT_ROUTINE + " WHERE nombre = ? ORDER BY id", (name,)
     ).fetchall()
     return [_to_routine(row) for row in rows]
@@ -62,7 +74,8 @@ def get_routine_by_name(connection: sqlite3.Connection, name: str) -> list[Routi
 def get_routine_by_weekday(
     connection: sqlite3.Connection, weekday: str
 ) -> Routine | None:
-    row = connection.execute(
+    row = _query(
+        connection,
         _SELECT_ROUTINE + " WHERE dia = ?", (weekday,)
     ).fetchone()
     return None if row is None else _to_routine(row)

@@ -224,3 +224,38 @@ def test_missing_routine_id_fails(connection, routine):
         )
 
     assert get_exercises_by_routine_id(connection, routine.id) == [existing]
+
+
+def dict_factory(cursor, row):
+    return {column[0]: value for column, value in zip(cursor.description, row)}
+
+
+@pytest.mark.parametrize("row_factory", [sqlite3.Row, dict_factory])
+def test_queries_ignore_connection_row_factory(connection, routine, row_factory):
+    created = add(connection, routine.id)
+    connection.row_factory = row_factory
+
+    assert get_exercise_by_id(connection, created.id) == created
+    assert get_exercises_by_name(connection, "Sentadilla") == [created]
+    assert get_exercises_by_routine_id(connection, routine.id) == [created]
+    updated = update_exercise(
+        connection,
+        created.id,
+        routine_id=routine.id,
+        name="Prensa",
+        sets=3,
+        reps=12,
+        weight_kg=None,
+        order=2,
+    )
+    assert updated == Exercise(
+        id=created.id,
+        routine_id=routine.id,
+        name="Prensa",
+        sets=3,
+        reps=12,
+        weight_kg=None,
+        order=2,
+    )
+    assert get_exercise_by_id(connection, created.id) == updated
+    assert connection.row_factory is row_factory

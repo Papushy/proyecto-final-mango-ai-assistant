@@ -19,6 +19,14 @@ _SELECT_EXERCISE = (
 )
 
 
+def _query(
+    connection: sqlite3.Connection, sql: str, params: tuple
+) -> sqlite3.Cursor:
+    cursor = connection.cursor()
+    cursor.row_factory = None
+    return cursor.execute(sql, params)
+
+
 def _to_exercise(row: tuple) -> Exercise:
     return Exercise(
         id=row[0],
@@ -87,7 +95,8 @@ def delete_exercise(connection: sqlite3.Connection, exercise_id: int) -> bool:
 def get_exercise_by_id(
     connection: sqlite3.Connection, exercise_id: int
 ) -> Exercise | None:
-    row = connection.execute(
+    row = _query(
+        connection,
         _SELECT_EXERCISE + " WHERE id = ?", (exercise_id,)
     ).fetchone()
     return None if row is None else _to_exercise(row)
@@ -96,7 +105,8 @@ def get_exercise_by_id(
 def get_exercises_by_name(
     connection: sqlite3.Connection, name: str
 ) -> list[Exercise]:
-    rows = connection.execute(
+    rows = _query(
+        connection,
         _SELECT_EXERCISE + " WHERE nombre = ? ORDER BY id", (name,)
     ).fetchall()
     return [_to_exercise(row) for row in rows]
@@ -105,7 +115,8 @@ def get_exercises_by_name(
 def get_exercises_by_routine_id(
     connection: sqlite3.Connection, routine_id: int
 ) -> list[Exercise]:
-    rows = connection.execute(
+    rows = _query(
+        connection,
         _SELECT_EXERCISE + " WHERE rutina_id = ? ORDER BY orden, id", (routine_id,)
     ).fetchall()
     return [_to_exercise(row) for row in rows]

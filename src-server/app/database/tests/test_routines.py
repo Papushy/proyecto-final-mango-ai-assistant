@@ -124,12 +124,22 @@ def test_routines_by_name_are_sorted_by_id(connection):
 
 def test_update_or_delete_missing_routine(connection):
     existing = create_routine(connection, weekday="lunes", name="Pierna")
+    orphan = create_exercise(
+        connection,
+        routine_id=999,
+        name="Sentadilla",
+        sets=4,
+        reps=8,
+        weight_kg=60.0,
+        order=1,
+    )
 
     assert update_routine(connection, 999, weekday="martes", name="Torso") is None
     assert delete_routine(connection, 999) is False
 
     assert get_routine_by_id(connection, existing.id) == existing
     assert get_routine_by_weekday(connection, "martes") is None
+    assert get_exercise_by_id(connection, orphan.id) == orphan
 
 
 @pytest.mark.parametrize("weekday", ["Lunes", "monday", "miércoles", ""])
@@ -178,3 +188,21 @@ def test_missing_required_value_fails(connection):
         update_routine(connection, existing.id, weekday="lunes", name=None)
 
     assert get_routine_by_id(connection, existing.id) == existing
+
+
+def dict_factory(cursor, row):
+    return {column[0]: value for column, value in zip(cursor.description, row)}
+
+
+@pytest.mark.parametrize("row_factory", [sqlite3.Row, dict_factory])
+def test_queries_ignore_connection_row_factory(connection, row_factory):
+    created = create_routine(connection, weekday="lunes", name="Pierna")
+    connection.row_factory = row_factory
+
+    assert get_routine_by_id(connection, created.id) == created
+    assert get_routine_by_name(connection, "Pierna") == [created]
+    assert get_routine_by_weekday(connection, "lunes") == created
+    updated = update_routine(connection, created.id, weekday="lunes", name="Torso")
+    assert updated == Routine(id=created.id, weekday="lunes", name="Torso")
+    assert get_routine_by_id(connection, created.id) == updated
+    assert connection.row_factory is row_factory

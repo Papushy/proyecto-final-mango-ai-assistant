@@ -68,10 +68,10 @@ def test_peso_vacio_para_peso_corporal(conexion):
 
 
 def test_columnas_son_solo_las_de_rutinas(conexion):
-    assert [c[0] for c in columnas(conexion, "rutinas")] == ["id", "dia", "nombre"]
-    assert [c[0] for c in columnas(conexion, "ejercicios")] == [
-        "id", "rutina_id", "nombre", "series", "repeticiones", "peso_kg", "orden",
-    ]
+    nombres_rutinas = [c[0] for c in COLUMNAS_RUTINAS]
+    nombres_ejercicios = [c[0] for c in COLUMNAS_EJERCICIOS]
+    assert [c[0] for c in columnas(conexion, "rutinas")] == nombres_rutinas
+    assert [c[0] for c in columnas(conexion, "ejercicios")] == nombres_ejercicios
 
 
 def test_ejercicio_sin_rutina_se_rechaza(conexion):

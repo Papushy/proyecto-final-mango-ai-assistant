@@ -13,12 +13,15 @@ def inicializar_base(ruta: Path) -> None:
     if ruta.exists():
         return
     ruta.parent.mkdir(parents=True, exist_ok=True)
-    conexion = sqlite3.connect(ruta)
+    temporal = ruta.with_name(ruta.name + ".tmp")
+    temporal.unlink(missing_ok=True)
+    conexion = sqlite3.connect(temporal)
     try:
         aplicar_esquemas(conexion)
         conexion.commit()
     except BaseException:
         conexion.close()
-        ruta.unlink(missing_ok=True)
+        temporal.unlink(missing_ok=True)
         raise
     conexion.close()
+    temporal.replace(ruta)

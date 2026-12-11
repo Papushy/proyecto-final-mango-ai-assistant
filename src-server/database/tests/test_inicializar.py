@@ -39,11 +39,12 @@ def test_no_modifica_una_base_existente(tmp_path):
 
 def test_git_ignora_mango_db():
     raiz = Path(__file__).resolve().parents[3]
-    resultado = subprocess.run(
-        ["git", "check-ignore", "-q", "src-server/database/data/mango.db"],
-        cwd=raiz,
-    )
-    assert resultado.returncode == 0
+    for nombre in ("mango.db", "mango.db-journal", "mango.db-wal", "mango.db-shm"):
+        resultado = subprocess.run(
+            ["git", "check-ignore", "-q", f"src-server/database/data/{nombre}"],
+            cwd=raiz,
+        )
+        assert resultado.returncode == 0, nombre
 
 
 def test_crea_la_carpeta_si_falta(tmp_path):

@@ -28,7 +28,7 @@ python -m venv .venv
 
 En Linux y macOS, el intérprete del entorno es `.venv/bin/python`.
 
-La base de datos es el fichero `src-server/database/data/mango.db`, que no se sube al repositorio. Lo crea la función `inicializar_base` de `database/inicializar.py` si no existe, y no toca uno que ya existe. El servidor la llamará al arrancar; hoy la usan los tests.
+La base de datos es el fichero `src-server/app/database/create_database/data/mango.db`, que no se sube al repositorio. Lo crea la función `initialize_database` de `app/database/create_database/initialize.py` si no existe, y no toca uno que ya existe. El servidor la llamará al arrancar; hoy la usan los tests.
 
 Falta descargar el modelo con Ollama y arrancar FastAPI en el ordenador: esa parte aún no existe.
 

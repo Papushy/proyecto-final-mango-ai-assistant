@@ -7,13 +7,13 @@ Fecha: 2026-12-11.
 
 | Activo | Dónde está | Por qué importa |
 | --- | --- | --- |
-| Rutinas de entrenamiento | Base de datos SQLite en el ordenador del usuario, en `src-server/database/data/mango.db`, fuera del repositorio | Son los únicos datos personales que se guardan |
+| Rutinas de entrenamiento | Base de datos SQLite en el ordenador del usuario, en `src-server/app/database/create_database/data/mango.db`, fuera del repositorio | Son los únicos datos personales que se guardan |
 | Conversación con el agente | Memoria del servidor y del modelo durante la conversación | Puede contener datos de salud |
 | Modelo local y su configuración | Ollama en el ordenador del usuario | De él dependen las respuestas y las funciones que ejecuta |
 | Acceso remoto | Tailscale entre el móvil y el ordenador | Es la vía para llegar al servidor desde fuera de casa |
 | Fichero .env | Raíz del proyecto, en el ordenador del usuario | Lleva el token del forge |
 
-Fuente: docs/CONSTITUTION.md, secciones «Alcance» y «Principios»; entrevista (2026-12-11); src-server/database/inicializar.py y .gitignore
+Fuente: docs/CONSTITUTION.md, secciones «Alcance» y «Principios»; entrevista (2026-12-11); src-server/app/database/create_database/initialize.py y .gitignore
 
 ## Actores
 

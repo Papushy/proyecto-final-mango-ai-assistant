@@ -11,7 +11,7 @@ El servidor es una sola carpeta pequeña. Hoy solo existe la base de datos; cada
 | Presentación | Aún no existe | La fija la tarea que cree la API |
 | Aplicación | Aún no existe | La fija la tarea que cree el acceso a las rutinas |
 | Dominio | No aplica | Variante ligera: sin capa de dominio propia |
-| Infraestructura | `src-server/database/` | Esquemas SQL en `queries/`, numerados y aplicados en orden; fichero de la base en `data/`, fuera del repositorio |
+| Infraestructura | `src-server/app/database/` | Esquemas SQL en `create_database/queries/`, numerados, cada uno con su función y aplicados en orden; fichero de la base en `create_database/data/`, fuera del repositorio |
 | Shared | No aplica | |
 | Platform | No aplica | |
 | Raíz de composición | `src-server/main.py` (aún no existe) | El arranque de FastAPI (`uvicorn main:app`) |
@@ -40,9 +40,9 @@ Funciones.
 
 ## Vocabulario de operaciones
 
-Las operaciones se nombran con los verbos del negocio en español: guardar, editar, eliminar y consultar (R-EST-09). Un término nuevo se fija en el plan de su tarea (R-EST-10).
+Los identificadores del código van en inglés. La spec y la documentación nombran las operaciones con los verbos del negocio en español: guardar, editar, eliminar y consultar (R-EST-09). El nombre en inglés de cada operación, también el de lectura, lo fija el plan de la tarea que la crea (R-EST-10). El esquema SQL (tablas, columnas y valores) sigue en español: es el modelo de datos.
 
-- Verbo de lectura: `consultar`.
+- Verbo de lectura: `consultar` en la spec y la documentación; su nombre en el código lo fija el plan de la tarea que cree la lectura.
 
 ## Errores de dominio
 
@@ -60,3 +60,4 @@ Las operaciones se nombran con los verbos del negocio en español: guardar, edit
 | --- | --- | --- | --- |
 | 2026-12-11 | R-EST-06 (DEF) | Sin herramienta de verificación de fronteras | El servidor es una carpeta pequeña y la persona responsable prefiere no añadir herramientas |
 | 2026-12-11 | R-GEN-05 | Variante ligera en el servidor | No hay reglas de negocio |
+| 2026-12-11 | R-EST-09, R-EST-10 | Identificadores del código en inglés; los verbos del negocio en español quedan para la spec y la documentación | Decisión de la persona responsable. El esquema SQL sigue en español por ser el modelo de datos |

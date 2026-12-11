@@ -5,3 +5,9 @@ apm_modules/
 # Secrets
 .env
 .env.local
+
+# APM generated (restore with apm install)
+.claude
+.apm-local/
+.vscode
+.mcp.json

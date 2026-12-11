@@ -2,7 +2,7 @@ import sqlite3
 
 import pytest
 
-from app.data.dao_implementation.create_database.initialize import (
+from app.database.create_database.initialize import (
     apply_schemas,
     create_exercises,
     create_routines,

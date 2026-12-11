@@ -5,8 +5,8 @@ from pathlib import Path
 
 import pytest
 
-from app.data.dao_implementation.create_database import initialize
-from app.data.dao_implementation.create_database.initialize import initialize_database
+from app.database.create_database import initialize
+from app.database.create_database.initialize import initialize_database
 
 
 def tables(path):
@@ -38,8 +38,8 @@ def test_does_not_modify_existing_database(tmp_path):
 
 
 def test_git_ignores_mango_db():
-    root = Path(__file__).resolve().parents[6]
-    folder = "src-server/app/data/dao_implementation/create_database/data"
+    root = Path(__file__).resolve().parents[5]
+    folder = "src-server/app/database/create_database/data"
     for name in ("mango.db", "mango.db-journal", "mango.db-wal", "mango.db-shm"):
         result = subprocess.run(
             ["git", "check-ignore", "-q", f"{folder}/{name}"],

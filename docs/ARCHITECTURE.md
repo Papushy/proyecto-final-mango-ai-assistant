@@ -11,7 +11,7 @@ El servidor es una sola carpeta pequeña. Hoy solo existe la base de datos; cada
 | Presentación | Aún no existe | La fija la tarea que cree la API |
 | Aplicación | Aún no existe | La fija la tarea que cree el acceso a las rutinas |
 | Dominio | No aplica | Variante ligera: sin capa de dominio propia |
-| Infraestructura | `src-server/app/data/dao_implementation/` | Esquemas SQL en `create_database/queries/`, numerados, cada uno con su función y aplicados en orden; fichero de la base en `create_database/data/`, fuera del repositorio |
+| Infraestructura | `src-server/app/database/` | Esquemas SQL en `create_database/queries/`, numerados, cada uno con su función y aplicados en orden; fichero de la base en `create_database/data/`, fuera del repositorio |
 | Shared | No aplica | |
 | Platform | No aplica | |
 | Raíz de composición | `src-server/main.py` (aún no existe) | El arranque de FastAPI (`uvicorn main:app`) |

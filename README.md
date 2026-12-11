@@ -2,7 +2,7 @@
 
 Asistente de IA móvil que guarda, edita, elimina y consulta rutinas de entrenamiento por conversación. La app Tauri 2 corre en el móvil; el servidor, la base de datos y el modelo de IA corren en tu ordenador, y el móvil se conecta a él también fuera de casa.
 
-> **Estado:** del servidor existe la base de datos: los esquemas de las tablas de rutinas y ejercicios y la función que crea el fichero. La API, el agente y la app aún no existen, así que el resto de los requisitos y del arranque describe el stack previsto.
+> **Estado:** del servidor existe la base de datos: los esquemas de las tablas de rutinas y ejercicios, la función que crea el fichero y las funciones que guardan, editan, eliminan y consultan rutinas y ejercicios. La API, el agente y la app aún no existen, así que el resto de los requisitos y del arranque describe el stack previsto.
 
 ## Requisitos
 
@@ -29,6 +29,8 @@ python -m venv .venv
 En Linux y macOS, el intérprete del entorno es `.venv/bin/python`.
 
 La base de datos es el fichero `src-server/app/database/create_database/data/mango.db`, que no se sube al repositorio. Lo crea la función `initialize_database` de `app/database/create_database/initialize.py` si no existe, y no toca uno que ya existe. El servidor la llamará al arrancar; hoy la usan los tests.
+
+Los módulos `app/database/routines.py` y `app/database/exercises.py` guardan, editan, eliminan y consultan rutinas y ejercicios. Cada función recibe como primer parámetro una conexión SQLite abierta y no confirma la transacción: la confirma quien la llama. Eliminar una rutina elimina también sus ejercicios. `get_routine_by_name` devuelve una lista con todas las rutinas de ese nombre, vacía si no hay ninguna.
 
 Falta descargar el modelo con Ollama y arrancar FastAPI en el ordenador: esa parte aún no existe.
 

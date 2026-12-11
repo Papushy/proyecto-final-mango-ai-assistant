@@ -5,8 +5,8 @@ from pathlib import Path
 
 import pytest
 
-from app.data.dao_implementation.create_database import inicializar
-from app.data.dao_implementation.create_database.inicializar import initialize_database
+from app.data.dao_implementation.create_database import initialize
+from app.data.dao_implementation.create_database.initialize import initialize_database
 
 
 def tables(path):
@@ -58,7 +58,7 @@ def test_failure_leaves_no_file(tmp_path, monkeypatch):
     schemas = tmp_path / "schemas"
     schemas.mkdir()
     (schemas / "001_create_routines.sql").write_text("CREATE TABLE ???;", encoding="utf-8")
-    monkeypatch.setattr(inicializar, "SCHEMAS_FOLDER", schemas)
+    monkeypatch.setattr(initialize, "SCHEMAS_FOLDER", schemas)
     path = tmp_path / "mango.db"
     with pytest.raises(sqlite3.Error):
         initialize_database(path)

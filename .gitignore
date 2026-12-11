@@ -11,3 +11,8 @@ apm_modules/
 .apm-local/
 .vscode
 .mcp.json
+# Servidor
+src-server/database/data/mango.db
+__pycache__/
+.pytest_cache/
+.venv/

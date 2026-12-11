@@ -7,13 +7,13 @@ Fecha: 2026-12-11.
 
 | Activo | Dónde está | Por qué importa |
 | --- | --- | --- |
-| Rutinas de entrenamiento | Base de datos SQLite en el ordenador del usuario | Son los únicos datos personales que se guardan |
+| Rutinas de entrenamiento | Base de datos SQLite en el ordenador del usuario, en `src-server/database/data/mango.db`, fuera del repositorio | Son los únicos datos personales que se guardan |
 | Conversación con el agente | Memoria del servidor y del modelo durante la conversación | Puede contener datos de salud |
 | Modelo local y su configuración | Ollama en el ordenador del usuario | De él dependen las respuestas y las funciones que ejecuta |
 | Acceso remoto | Tailscale entre el móvil y el ordenador | Es la vía para llegar al servidor desde fuera de casa |
 | Fichero .env | Raíz del proyecto, en el ordenador del usuario | Lleva el token del forge |
 
-Fuente: docs/CONSTITUTION.md, secciones «Alcance» y «Principios»; entrevista (2026-12-11)
+Fuente: docs/CONSTITUTION.md, secciones «Alcance» y «Principios»; entrevista (2026-12-11); src-server/database/inicializar.py y .gitignore
 
 ## Actores
 
@@ -40,7 +40,7 @@ Fuente: entrevista (2026-12-11)
 
 Fuente: docs/CONSTITUTION.md, sección «Principios»; entrevista (2026-12-11)
 
-> **Hueco:** T-05 y T-06 no tienen mitigación. Ninguna mitigación está implementada porque aún no hay código.
+> **Hueco:** T-05 y T-06 no tienen mitigación. T-01 a T-04 siguen sin implementar: del sistema solo existe la base de datos del servidor, y el agente, la API y la conexión remota aún no existen.
 
 ## Riesgo residual
 

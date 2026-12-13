@@ -16,7 +16,7 @@ El servidor es una sola carpeta pequeña, en variante ligera: sin capa de domini
 | Shared | No aplica | |
 | Platform | No aplica | |
 | Raíz de composición | `src-server/main.py` | El arranque de FastAPI (`uvicorn main:app`) |
-| Pruebas | `src-server/<carpeta>/tests/` | Junto a la carpeta que prueban |
+| Pruebas | `src-server/<carpeta>/tests/`, `src-server/tests/` | Junto a la carpeta que prueban; `src-server/tests/` prueba `src-server/main.py` |
 
 ## Mapa de capas: app móvil
 

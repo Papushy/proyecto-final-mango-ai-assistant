@@ -45,10 +45,10 @@ El servidor escucha solo en el propio ordenador, en `http://127.0.0.1:8000`, el 
 
 El servidor pide a Ollama una ventana de contexto de 16384 tokens; una ventana mayor usaría más memoria del ordenador. Una conversación que no cabe en esa ventana no llega entera al modelo, aunque `/chat` responda 200.
 
-- **Petición:** `{"messages": [{"role": "user", "content": "..."}]}`. Cada mensaje tiene `role` (`user` o `assistant`) y `content` no vacío; hay al menos un mensaje y el último es del usuario.
+- **Petición:** `{"messages": [{"role": "user", "content": "..."}]}`. Cada mensaje tiene `role` (`user` o `assistant`) y `content` con al menos un carácter que no sea espacio, así que un mensaje en blanco da el 422 sin `code`; hay al menos un mensaje y el último es del usuario.
 - **200:** `{"message": {"role": "assistant", "content": "..."}}`.
 - **422 con `"code": "conversation_limit"`:** la conversación pasa de 50 mensajes. El servidor no llama al modelo y `detail` pide empezar una conversación nueva.
-- **422 sin `code`:** la petición no tiene la forma de arriba. `detail` lista los errores sin repetir el texto enviado.
+- **422 sin `code`:** la petición no tiene la forma de arriba. El servidor no llama al modelo y `detail` lista los errores sin repetir el texto enviado.
 - **503:** Ollama no está en marcha, corta la conexión a media respuesta o no tiene el modelo descargado. `detail` dice si falta Ollama o falta el modelo.
 - **500:** Ollama falla por otra causa o el modelo devuelve una respuesta vacía. El cuerpo no lleva detalles internos; la causa queda en el registro del servidor, sin el texto de la conversación.
 

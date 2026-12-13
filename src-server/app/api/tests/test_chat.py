@@ -4,6 +4,7 @@ import httpx
 import ollama
 import pytest
 from fastapi.testclient import TestClient
+from starlette import testclient as starlette_testclient
 
 from app.llm.ollama_chat import OllamaChatModel
 from app.services.chat import SYSTEM_PROMPT, ChatMessage
@@ -162,6 +163,9 @@ def test_message_limit(client, model):
         {"messages": [user("")]},
         {"messages": [{"role": "user"}]},
         {"messages": [user(SECRET_TEXT), assistant("vale")]},
+        {"messages": [user("   ")]},
+        {"messages": [user("\n")]},
+        {"messages": [user(" \t\n "), assistant("vale"), user("hola")]},
     ],
     ids=[
         "sin_messages",
@@ -171,6 +175,9 @@ def test_message_limit(client, model):
         "content_vacio",
         "content_ausente",
         "ultimo_no_user",
+        "content_solo_espacios",
+        "content_solo_salto_de_linea",
+        "blanco_antes_del_ultimo",
     ],
 )
 def test_invalid_body_returns_422(client, model, body):
@@ -179,6 +186,16 @@ def test_invalid_body_returns_422(client, model, body):
     assert response.status_code == 422
     assert "code" not in response.json()
     assert model.calls == []
+
+    # Un mensaje en blanco: `detail` nombra el campo y no repite lo enviado.
+    for index, message in enumerate(body.get("messages", [])):
+        content = message.get("content")
+        if content and content.isspace():
+            [error] = response.json()["detail"]
+            assert set(error) == {"loc", "msg", "type"}
+            assert error["loc"] == ["body", "messages", index, "content"]
+            assert content not in error["msg"]
+            assert content not in response.text
 
 
 @pytest.mark.parametrize(
@@ -219,6 +236,21 @@ def test_validation_error_does_not_echo_input(
     for error in response.json()["detail"]:
         assert set(error) == {"loc", "msg", "type"}
     assert model.calls == []
+
+
+def test_content_with_surrounding_spaces_is_kept(client, model):
+    content = "  \t¿Cómo hago una sentadilla?\n  "
+
+    response = post(client, [user(content)])
+
+    assert response.status_code == 200
+    assert model.calls[0][1:] == [ChatMessage("user", content)]
+
+
+def test_test_client_uses_httpx2():
+    assert starlette_testclient.httpx.__name__ == "httpx2"
+    # `httpx` sigue instalado para el adaptador de Ollama.
+    assert httpx.__name__ == "httpx"
 
 
 def test_extra_fields_are_not_sent_to_model(client, model):

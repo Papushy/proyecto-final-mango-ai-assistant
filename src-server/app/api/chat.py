@@ -19,7 +19,7 @@ CONVERSATION_LIMIT_CODE = "conversation_limit"
 
 class MessageIn(BaseModel):
     role: Literal["user", "assistant"]
-    content: str = Field(min_length=1)
+    content: str = Field(min_length=1, pattern=r"\S")
 
 
 class ChatRequest(BaseModel):

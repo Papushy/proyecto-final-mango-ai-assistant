@@ -16,23 +16,24 @@ Fuente: docs/CONSTITUTION.md, sección «Datos personales»
 
 - **Datos que se guardan:** solo rutinas de entrenamiento: el día y el nombre de cada rutina, y el nombre, las series, las repeticiones, el peso y el orden de cada ejercicio. Se guardan en un fichero SQLite en el ordenador del usuario (`src-server/app/database/create_database/data/mango.db`), fuera del repositorio.
 - **Datos que no se guardan:** lo que el usuario cuenta de su cuerpo o su estado (lesiones, dolor, cansancio). El modelo local lo recibe durante la conversación y el asistente no lo recuerda entre conversaciones.
+- **Mensajes de la conversación:** solo viven durante la petición a `/chat`. El servidor no los guarda en la base de datos, en ficheros ni en los registros, y el único destino al que los envía es Ollama en el propio ordenador (`http://127.0.0.1:11434`), con la dirección fijada en el código. El servidor no arranca si el nombre del modelo acaba en `:cloud` o en `-cloud`, las formas de nombre de los modelos de nube; arrancar Ollama con `OLLAMA_NO_CLOUD=1` cubre los modelos de nube con otro nombre.
 - **Conservación:** las rutinas y los ejercicios se guardan hasta que el usuario los elimina. Ninguna función los borra por plazo ni de forma automática, y eliminar una rutina elimina también sus ejercicios.
 - **Fines:** recordar la rutina de cada día y dar consejos orientativos sobre lo que el usuario comenta.
 - **Sistemas:** app móvil Tauri 2, servidor local, modelo local en Ollama y conexión por Tailscale desde fuera de casa.
 
-Fuente: docs/CONSTITUTION.md, secciones «Alcance» y «Principios»; entrevista (2026-12-11); src-server/app/database/routines.py y src-server/app/database/exercises.py
-
-> **Hueco:** Falta fijar cuánto tiempo viven los mensajes de la conversación en memoria o en los registros del servidor.
+Fuente: docs/CONSTITUTION.md, secciones «Alcance» y «Principios»; entrevista (2026-12-11); src-server/app/database/routines.py y src-server/app/database/exercises.py; src-server/app/api/chat.py, src-server/app/llm/ollama_chat.py y src-server/main.py
 
 ## 2. Necesidad y proporcionalidad
 
 - **Minimización:** la base de datos se limita a rutinas y excluye los datos de salud. Es un principio comprobable en cada pull request.
 - **Limitación de la finalidad:** los datos de la conversación solo sirven para responder en esa conversación.
 - **Base jurídica:** el interesado y el responsable son la misma persona, que guarda sus rutinas para uso exclusivamente personal. Mientras el uso sea exclusivamente personal, confirmado por la persona responsable, guardar las rutinas encaja en la excepción del art. 2.2.c (actividad exclusivamente personal o doméstica, sin conexión con una actividad profesional o comercial). Si dejara de serlo, la base sería el consentimiento del usuario (RGPD 6.1.a).
+- **Base jurídica de la conversación:** la conversación puede contener datos de salud, y su base jurídica es el consentimiento explícito del usuario (RGPD 6.1.a y 9.2.a). La excepción de uso exclusivamente personal solo vale mientras el uso lo sea.
+- **Retirada del consentimiento en el servidor:** no deja nada que borrar, porque el servidor no guarda la conversación.
 
-Fuente: docs/CONSTITUTION.md, sección «Principios»; RGPD art. 2.2.c y considerando 18; RGPD art. 6.1.a
+Fuente: docs/CONSTITUTION.md, sección «Principios»; RGPD art. 2.2.c y considerando 18; RGPD art. 6.1.a, 7 y 9.2.a; LOPDGDD art. 6 y 9
 
-> **Hueco:** Falta decidir si esa excepción cubre también los datos de salud que pasan por la conversación o, si no la cubre, qué excepción del art. 9.2 del RGPD aplica. La persona responsable decide si aplica el consentimiento explícito del propio usuario.
+> **Hueco:** Falta que la app, que aún no existe, pida el consentimiento antes del primer mensaje, registre quién lo dio, cuándo y para qué texto, y permita retirarlo de forma tan fácil como se dio.
 
 ## 3. Riesgos para los derechos de los interesados
 
@@ -51,14 +52,14 @@ Fuente: .claude/skills/data-protection-guideline/assets/checklist.md; entrevista
 
 | Riesgo | Medida | Estado |
 | --- | --- | --- |
-| Datos de salud guardados por error | La base solo tiene tablas de rutinas; el agente solo ejecuta funciones sobre rutinas; los registros del servidor no escriben el texto de la conversación | Parcial: la base solo tiene tablas de rutinas, y los tests fallan si una tabla gana una columna fuera de la lista. El resto de la medida está prevista, no implementada |
+| Datos de salud guardados por error | La base solo tiene tablas de rutinas; el agente solo ejecuta funciones sobre rutinas; los registros del servidor no escriben el texto de la conversación | Parcial: la base solo tiene tablas de rutinas, y los tests fallan si una tabla gana una columna fuera de la lista. Los registros y las respuestas de error del servidor no llevan el texto de la conversación. La parte del agente está prevista, no implementada |
 | Acceso de terceros por la conexión remota | Acceso solo por Tailscale, sin exponer el servidor a internet, con control de acceso por dispositivo | Prevista, no implementada |
-| Servicios externos sin nombrar | El sistema no llama a servicios externos; cualquier servicio nuevo se nombra en la spec | Prevista, no implementada |
+| Servicios externos sin nombrar | El sistema no llama a servicios externos; cualquier servicio nuevo se nombra en la spec | Parcial: el servidor solo envía la conversación a Ollama en el propio ordenador, con la dirección fijada en el código. La app y el agente están previstos |
 | Valores por defecto permisivos | Cada campo nuevo se recoge solo si una finalidad escrita lo necesita | Prevista, no implementada |
 
-Fuente: docs/CONSTITUTION.md, sección «Principios»; entrevista (2026-12-11); src-server/app/database/create_database/queries/ y src-server/app/database/create_database/tests/test_schemas.py
+Fuente: docs/CONSTITUTION.md, sección «Principios»; entrevista (2026-12-11); src-server/app/database/create_database/queries/ y src-server/app/database/create_database/tests/test_schemas.py; src-server/app/api/chat.py y src-server/main.py
 
-> **Hueco:** De estas medidas, solo está implementada la parte de la base de datos de la primera. El resto espera al código del agente, de los registros del servidor y de la conexión remota.
+> **Hueco:** De estas medidas, solo están implementadas la parte de la base de datos y del servidor de la primera y la parte del servidor de la tercera. El resto espera al código del agente, de la app y de la conexión remota.
 
 ## Registro local de trazas
 

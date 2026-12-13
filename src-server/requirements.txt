@@ -1,1 +1,6 @@
+fastapi==0.168.0
+httpx==0.29.0
+httpx2==2.18.1
+ollama==0.6.5
 pytest==9.2.0
+uvicorn==0.56.0

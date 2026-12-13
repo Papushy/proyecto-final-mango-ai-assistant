@@ -7,10 +7,11 @@ Reglamento (UE) 2024/1689, CELEX 32024R1689. Fecha: 2026-12-11.
 
 - **Descripción:** Asistente de IA móvil que guarda, edita, elimina y consulta rutinas de entrenamiento por conversación y da consejos orientativos sobre lo que el usuario comenta. Usa un modelo de lenguaje local (Ollama) en el ordenador del usuario, con funciones (tool calling) sobre una base de datos SQLite.
 - **Rol de la persona responsable:** proveedor y responsable del despliegue a la vez: construye el sistema y lo usa.
+- **Modelo:** `qwen3.5:9b` en Ollama, con 9.0B parámetros, cuantización Q4_K_M y licencia Apache 2.0. Es el modelo por defecto; `MANGO_OLLAMA_MODEL` lo cambia por otro.
 
-Fuente: docs/CONSTITUTION.md, secciones «Objetivo» y «Alcance»; entrevista (2026-12-11)
+Fuente: docs/CONSTITUTION.md, secciones «Objetivo» y «Alcance»; entrevista (2026-12-11); src-server/main.py; `ollama show qwen3.5:9b`
 
-> **Hueco:** El modelo de Ollama no está elegido. Hay que anotar su nombre, versión y licencia cuando se decida.
+> **Hueco:** Falta la versión del modelo: `ollama show` solo da la etiqueta `qwen3.5:9b`.
 
 ## Categoría propuesta
 

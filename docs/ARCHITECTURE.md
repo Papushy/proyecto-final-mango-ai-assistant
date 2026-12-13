@@ -4,18 +4,19 @@ Estas rutas son la única referencia válida para ubicar archivos. Este fichero 
 
 ## Mapa de capas: servidor (`src-server/`)
 
-El servidor es una sola carpeta pequeña. Hoy solo existe la base de datos; cada capa que falta fija su ruta en la tarea que la cree.
+El servidor es una sola carpeta pequeña, en variante ligera: sin capa de dominio propia.
 
 | Rol | Ruta o glob | Notas |
 | --- | --- | --- |
-| Presentación | Aún no existe | La fija la tarea que cree la API |
-| Aplicación | Aún no existe | El acceso a datos de rutinas y ejercicios ya existe en Infraestructura (`src-server/app/database/`); la capa de Aplicación la fija la tarea que cree la API o el agente |
+| Presentación | `src-server/app/api/` | Rutas de FastAPI y modelos Pydantic de petición y respuesta |
+| Aplicación | `src-server/app/services/` | Casos de uso y puertos; no importa FastAPI ni `ollama` |
 | Dominio | No aplica | Variante ligera: sin capa de dominio propia |
+| Infraestructura | `src-server/app/llm/` | Adaptador de Ollama que implementa el puerto del modelo de la Aplicación |
 | Infraestructura | `src-server/app/database/` | Esquemas SQL en `create_database/queries/`, numerados, cada uno con su función y aplicados en orden; fichero de la base en `create_database/data/`, fuera del repositorio |
 | Shared | No aplica | |
 | Platform | No aplica | |
-| Raíz de composición | `src-server/main.py` (aún no existe) | El arranque de FastAPI (`uvicorn main:app`) |
-| Pruebas | `src-server/<carpeta>/tests/` | Junto a la carpeta que prueban |
+| Raíz de composición | `src-server/main.py` | El arranque de FastAPI (`uvicorn main:app`) |
+| Pruebas | `src-server/<carpeta>/tests/`, `src-server/tests/` | Junto a la carpeta que prueban; `src-server/tests/` prueba `src-server/main.py` |
 
 ## Mapa de capas: app móvil
 

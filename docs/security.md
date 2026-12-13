@@ -32,15 +32,15 @@ Fuente: entrevista (2026-12-11)
 | Id | Amenaza | Activo | Mitigación |
 | --- | --- | --- | --- |
 | T-01 | Inyección de instrucciones | Rutinas y funciones del agente | Prevista: el agente solo puede ejecutar funciones sobre rutinas, con validación de los parámetros, y no tiene acceso a ficheros ni a la red |
-| T-02 | Fuga de datos por las respuestas | Conversación y rutinas | Prevista: el agente solo consulta rutinas guardadas y no memoriza datos de salud; los registros no escriben el texto de la conversación |
+| T-02 | Fuga de datos por las respuestas | Conversación y rutinas | Parcial: el servidor no guarda la conversación, y ni sus registros ni sus respuestas de error llevan el texto de los mensajes. Prevista: el agente solo consulta rutinas guardadas y no memoriza datos de salud |
 | T-03 | Envenenamiento de datos | Rutinas | Prevista: solo el usuario edita las rutinas, y los cambios pasan por las funciones validadas del servidor |
-| T-04 | Acceso no autorizado al servidor desde internet | Acceso remoto y rutinas | Prevista: el servidor solo escucha en la interfaz de Tailscale y no se expone a internet |
+| T-04 | Acceso no autorizado al servidor desde internet | Acceso remoto y rutinas | Hoy el servidor solo escucha en el propio ordenador (`127.0.0.1`). Prevista: con la conexión remota, el servidor solo escucha en la interfaz de Tailscale y no se expone a internet |
 | T-05 | Robo o pérdida del móvil | Rutinas y conversación | Sin mitigación decidida |
 | T-06 | Pérdida de las rutinas | Rutinas | Sin mitigación decidida |
 
-Fuente: docs/CONSTITUTION.md, sección «Principios»; entrevista (2026-12-11)
+Fuente: docs/CONSTITUTION.md, sección «Principios»; entrevista (2026-12-11); src-server/app/api/chat.py y src-server/main.py
 
-> **Hueco:** T-05 y T-06 no tienen mitigación. T-01 a T-04 siguen sin implementar: del sistema solo existe la base de datos del servidor, y el agente, la API y la conexión remota aún no existen.
+> **Hueco:** T-05 y T-06 no tienen mitigación. T-02 está implementada solo en la parte del servidor, y T-01, T-03 y T-04 siguen sin implementar: del sistema existen la base de datos y `POST /chat` del servidor, y el agente, la app y la conexión remota aún no existen.
 
 ## Riesgo residual
 

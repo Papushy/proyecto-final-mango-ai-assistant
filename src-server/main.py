@@ -1,0 +1,36 @@
+import os
+from collections.abc import Mapping
+
+import ollama
+from fastapi import FastAPI
+from fastapi.exceptions import RequestValidationError
+
+from app.api.chat import router, validation_error_handler
+from app.llm.ollama_chat import OllamaChatModel
+from app.services.chat import ChatModel
+
+OLLAMA_HOST = "http://127.0.0.1:11434"
+DEFAULT_MODEL = "qwen3.5:9b"
+MODEL_VARIABLE = "MANGO_OLLAMA_MODEL"
+
+
+def model_from_environment(environ: Mapping[str, str]) -> str:
+    return environ.get(MODEL_VARIABLE, "").strip() or DEFAULT_MODEL
+
+
+def create_app(chat_model: ChatModel | None = None) -> FastAPI:
+    if chat_model is None:
+        # trust_env=False: un proxy del entorno (HTTP_PROXY, ALL_PROXY) no
+        # puede desviar la conversación fuera del ordenador.
+        chat_model = OllamaChatModel(
+            model_from_environment(os.environ),
+            ollama.Client(host=OLLAMA_HOST, trust_env=False),
+        )
+    app = FastAPI()
+    app.state.chat_model = chat_model
+    app.include_router(router)
+    app.add_exception_handler(RequestValidationError, validation_error_handler)
+    return app
+
+
+app = create_app()

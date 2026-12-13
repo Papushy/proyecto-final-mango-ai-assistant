@@ -2,7 +2,7 @@
 
 Asistente de IA móvil que guarda, edita, elimina y consulta rutinas de entrenamiento por conversación. La app Tauri 2 corre en el móvil; el servidor, la base de datos y el modelo de IA corren en tu ordenador, y el móvil se conecta a él también fuera de casa.
 
-> **Estado:** del servidor existe la base de datos: los esquemas de las tablas de rutinas y ejercicios, la función que crea el fichero y las funciones que guardan, editan, eliminan y consultan rutinas y ejercicios. La API, el agente y la app aún no existen, así que el resto de los requisitos y del arranque describe el stack previsto.
+> **Estado:** del servidor existen la base de datos y la API. La base de datos tiene los esquemas de las tablas de rutinas y ejercicios, la función que crea el fichero y las funciones que guardan, editan, eliminan y consultan rutinas y ejercicios. La API tiene `POST /chat`, que responde a una conversación con el modelo local de Ollama. El agente con funciones sobre rutinas y la app aún no existen, así que el resto de los requisitos y del arranque describe el stack previsto.
 
 ## Requisitos
 
@@ -32,7 +32,23 @@ La base de datos es el fichero `src-server/app/database/create_database/data/man
 
 Los módulos `app/database/routines.py` y `app/database/exercises.py` guardan, editan, eliminan y consultan rutinas y ejercicios. Cada función recibe como primer parámetro una conexión SQLite abierta y no confirma la transacción: la confirma quien la llama. Eliminar una rutina elimina también sus ejercicios. `get_routine_by_name` devuelve una lista con todas las rutinas de ese nombre, vacía si no hay ninguna.
 
-Falta descargar el modelo con Ollama y arrancar FastAPI en el ordenador: esa parte aún no existe.
+Para conversar con el modelo, descarga con Ollama el modelo por defecto, `qwen3.5:9b`, y arranca el servidor desde `src-server/` con Ollama en marcha:
+
+```sh
+ollama pull qwen3.5:9b
+.venv/Scripts/python -m uvicorn main:app
+```
+
+El servidor escucha solo en el propio ordenador, en `http://127.0.0.1:8000`, el valor por defecto de `uvicorn`. La conexión desde el móvil por Tailscale aún no existe. El servidor habla con Ollama siempre en `http://127.0.0.1:11434`: ni `OLLAMA_HOST` ni las variables de proxy del entorno cambian ese destino. Para usar otro modelo, consulta «Variables de entorno».
+
+`POST /chat` recibe la conversación entera, de la más antigua a la más reciente, y devuelve la respuesta del modelo. El servidor no guarda la conversación: cada petición lleva el historial completo.
+
+- **Petición:** `{"messages": [{"role": "user", "content": "..."}]}`. Cada mensaje tiene `role` (`user` o `assistant`) y `content` no vacío; hay al menos un mensaje y el último es del usuario.
+- **200:** `{"message": {"role": "assistant", "content": "..."}}`.
+- **422 con `"code": "conversation_limit"`:** la conversación pasa de 50 mensajes. El servidor no llama al modelo y `detail` pide empezar una conversación nueva.
+- **422 sin `code`:** la petición no tiene la forma de arriba. `detail` lista los errores sin repetir el texto enviado.
+- **503:** Ollama no está en marcha o el modelo no está descargado. `detail` dice cuál de los dos pasa.
+- **500:** Ollama falla por otra causa. El cuerpo no lleva detalles internos; la causa queda en el registro del servidor, sin el texto de la conversación.
 
 ### 2. App móvil
 
@@ -46,12 +62,17 @@ Iniciar sesión con Tailscale en el ordenador y en el móvil, y apuntar la app a
 
 El fichero `.env` es local y no se sube al repositorio. [`.env.example`](.env.example) lista las variables que el proyecto lee.
 
+`MANGO_OLLAMA_MODEL` elige el modelo de Ollama que usa `/chat`; sin ella, o vacía, es `qwen3.5:9b`. El servidor no carga `.env`: la variable se pone en el entorno del proceso que arranca `uvicorn`, y el modelo tiene que estar descargado con `ollama pull`.
+
+No pongas en `MANGO_OLLAMA_MODEL` un modelo de nube (etiqueta `:cloud`): Ollama reenviaría la conversación a ollama.com y saldría del ordenador. Para impedirlo, arranca Ollama con `OLLAMA_NO_CLOUD=1`, que desactiva sus funciones de nube.
+
 ## Cuando algo falla
 
 | Síntoma | Qué hacer |
 | --- | --- |
 | La app no conecta con el servidor | Comprueba que el servidor está arrancado y que Tailscale está activo en el ordenador y en el móvil. |
-| El agente no responde | Comprueba que Ollama está en marcha y que el modelo está descargado. |
+| `/chat` responde 503 y dice que Ollama no está en marcha | Arranca Ollama y vuelve a intentarlo. |
+| `/chat` responde 503 y dice que el modelo no está descargado | Descarga el modelo que nombra el mensaje con `ollama pull`, o pon en `MANGO_OLLAMA_MODEL` uno ya descargado y vuelve a arrancar el servidor. |
 
 ## Documentación
 

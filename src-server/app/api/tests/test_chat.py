@@ -1,5 +1,6 @@
 import logging
 
+import httpx
 import ollama
 import pytest
 from fastapi.testclient import TestClient
@@ -30,6 +31,16 @@ class FailingClient:
 
     def chat(self, **kwargs):
         raise self.error
+
+
+class ReplyingClient:
+    def __init__(self, content):
+        self.content = content
+
+    def chat(self, **kwargs):
+        return ollama.ChatResponse(
+            message=ollama.Message(role="assistant", content=self.content)
+        )
 
 
 def user(content):
@@ -240,4 +251,50 @@ def test_unexpected_model_error_returns_500(caplog):
     # La excepción llega al servidor (que la registra) sin los mensajes.
     with pytest.raises(ollama.ResponseError) as raised:
         post(TestClient(app), [user(SECRET_TEXT)])
+    assert SECRET_TEXT not in str(raised.value)
+
+
+@pytest.mark.parametrize(
+    "error",
+    [httpx.ReadError("corte"), httpx.RemoteProtocolError("corte")],
+    ids=["red", "protocolo_remoto"],
+)
+def test_connection_cut_returns_503(caplog, error):
+    stopped = post(
+        failing_ollama_client(ConnectionError("sin conexión")), [user("hola")]
+    )
+
+    with caplog.at_level(logging.DEBUG):
+        response = post(failing_ollama_client(error), [user(SECRET_TEXT)])
+
+    assert response.status_code == 503
+    assert set(response.json()) == {"detail"}
+    assert response.json()["detail"].strip()
+    # El mismo `detail` que con Ollama parado.
+    assert response.json() == stopped.json()
+    assert SECRET_TEXT not in response.text
+    assert SECRET_TEXT not in caplog.text
+
+
+@pytest.mark.parametrize(
+    "content", [None, "", "  \n\t "], ids=["ausente", "vacio", "espacios"]
+)
+def test_empty_model_reply_returns_500(caplog, content):
+    app = create_app(
+        chat_model=OllamaChatModel("m", ReplyingClient(content))
+    )
+
+    with caplog.at_level(logging.DEBUG):
+        response = post(
+            TestClient(app, raise_server_exceptions=False), [user(SECRET_TEXT)]
+        )
+
+    assert response.status_code == 500
+    assert SECRET_TEXT not in response.text
+    assert SECRET_TEXT not in caplog.text
+
+    # La causa llega al servidor (que la registra) sin los mensajes.
+    with pytest.raises(RuntimeError) as raised:
+        post(TestClient(app), [user(SECRET_TEXT)])
+    assert str(raised.value).strip()
     assert SECRET_TEXT not in str(raised.value)

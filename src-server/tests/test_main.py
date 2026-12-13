@@ -11,8 +11,16 @@ import main
         ({"MANGO_OLLAMA_MODEL": "   "}, "qwen3.5:9b"),
         ({"MANGO_OLLAMA_MODEL": "otro:1b"}, "otro:1b"),
         ({"MANGO_OLLAMA_MODEL": "  otro:1b  "}, "otro:1b"),
+        ({"MANGO_OLLAMA_MODEL": "cloud-coder:1b"}, "cloud-coder:1b"),
     ],
-    ids=["falta", "vacia", "solo_espacios", "con_valor", "con_espacios"],
+    ids=[
+        "falta",
+        "vacia",
+        "solo_espacios",
+        "con_valor",
+        "con_espacios",
+        "local_con_cloud",
+    ],
 )
 def test_model_from_environment(environ, expected):
     assert main.model_from_environment(environ) == expected
@@ -32,3 +40,41 @@ def test_app_uses_local_ollama_and_ignores_environment_proxy(monkeypatch):
 
     assert created == [{"host": "http://127.0.0.1:11434", "trust_env": False}]
     assert app.state.chat_model.model == "otro:1b"
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "gemma4:cloud",
+        "gpt-oss:120b-cloud",
+        "GEMMA4:CLOUD",
+        "gpt-oss:120b-Cloud",
+        "  gemma4:cloud  ",
+    ],
+    ids=["dos_puntos", "guion", "mayusculas", "mixtas", "con_espacios"],
+)
+def test_model_from_environment_rejects_cloud_models(value):
+    with pytest.raises(ValueError) as raised:
+        main.model_from_environment({"MANGO_OLLAMA_MODEL": value})
+
+    assert "MANGO_OLLAMA_MODEL" in str(raised.value)
+    assert value.strip() in str(raised.value)
+
+
+def test_create_app_refuses_cloud_model(monkeypatch):
+    monkeypatch.setenv("MANGO_OLLAMA_MODEL", "gemma4:cloud")
+
+    with pytest.raises(ValueError) as raised:
+        main.create_app()
+
+    assert "MANGO_OLLAMA_MODEL" in str(raised.value)
+    assert "gemma4:cloud" in str(raised.value)
+
+
+def test_injected_model_skips_cloud_check(monkeypatch):
+    monkeypatch.setenv("MANGO_OLLAMA_MODEL", "gemma4:cloud")
+    chat_model = object()
+
+    app = main.create_app(chat_model=chat_model)
+
+    assert app.state.chat_model is chat_model

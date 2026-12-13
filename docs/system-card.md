@@ -23,7 +23,7 @@ Fuente: docs/CONSTITUTION.md, secciones «Alcance» y «Principios»; entrevista
 
 El sistema usa un modelo de lenguaje de terceros ejecutado en local con Ollama. No hay modelo ni datos de entrenamiento propios, así que no hay model card ni data card. Los datos del sistema son las rutinas del usuario en SQLite.
 
-El modelo por defecto es `qwen3.5:9b` en Ollama, con 9.0B parámetros, cuantización Q4_K_M y licencia Apache 2.0. La variable de entorno `MANGO_OLLAMA_MODEL` lo cambia por otro modelo descargado en Ollama. Ese modelo no debe ser de nube (etiqueta `:cloud`): Ollama reenviaría la conversación a ollama.com. Arrancar Ollama con `OLLAMA_NO_CLOUD=1` desactiva sus funciones de nube.
+El modelo por defecto es `qwen3.5:9b` en Ollama, con 9.0B parámetros, cuantización Q4_K_M y licencia Apache 2.0. La variable de entorno `MANGO_OLLAMA_MODEL` lo cambia por otro modelo descargado en Ollama. Un modelo de nube reenviaría la conversación a ollama.com, así que el servidor no arranca si el nombre del modelo acaba en `:cloud` o en `-cloud`. Arrancar Ollama con `OLLAMA_NO_CLOUD=1` desactiva sus funciones de nube y cubre los modelos de nube con otro nombre.
 
 Fuente: docs/CONSTITUTION.md, sección «Alcance»; entrevista (2026-12-11); src-server/main.py; `ollama show qwen3.5:9b`; documentación de Ollama (FAQ, «How do I disable Ollama's cloud features?»)
 
@@ -41,6 +41,7 @@ Fuente: docs/CONSTITUTION.md, sección «Principios»
 
 - Un modelo local puede equivocarse. Sus consejos son orientativos y no sustituyen a un profesional.
 - Las respuestas dependen del modelo que se elija y de lo que el equipo pueda ejecutar. Con `qwen3.5:9b` en CPU, dos respuestas de prueba tardaron 514 s y 129 s. El servidor no desactiva el razonamiento del modelo.
+- El servidor pide a Ollama una ventana de contexto de 16384 tokens. Una conversación más larga no llega entera al modelo, que responde sin ver todo el historial.
 - El asistente no toma decisiones sobre personas.
 
 Consulta la clasificación en [ai-act.md](ai-act.md), la evaluación de impacto en [dpia.md](dpia.md) y el análisis de amenazas en [security.md](security.md).

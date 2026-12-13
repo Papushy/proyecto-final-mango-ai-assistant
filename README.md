@@ -43,12 +43,14 @@ El servidor escucha solo en el propio ordenador, en `http://127.0.0.1:8000`, el 
 
 `POST /chat` recibe la conversación entera, de la más antigua a la más reciente, y devuelve la respuesta del modelo. El servidor no guarda la conversación: cada petición lleva el historial completo.
 
+El servidor pide a Ollama una ventana de contexto de 16384 tokens; una ventana mayor usaría más memoria del ordenador. Una conversación que no cabe en esa ventana no llega entera al modelo, aunque `/chat` responda 200.
+
 - **Petición:** `{"messages": [{"role": "user", "content": "..."}]}`. Cada mensaje tiene `role` (`user` o `assistant`) y `content` no vacío; hay al menos un mensaje y el último es del usuario.
 - **200:** `{"message": {"role": "assistant", "content": "..."}}`.
 - **422 con `"code": "conversation_limit"`:** la conversación pasa de 50 mensajes. El servidor no llama al modelo y `detail` pide empezar una conversación nueva.
 - **422 sin `code`:** la petición no tiene la forma de arriba. `detail` lista los errores sin repetir el texto enviado.
-- **503:** Ollama no está en marcha o el modelo no está descargado. `detail` dice cuál de los dos pasa.
-- **500:** Ollama falla por otra causa. El cuerpo no lleva detalles internos; la causa queda en el registro del servidor, sin el texto de la conversación.
+- **503:** Ollama no está en marcha, corta la conexión a media respuesta o no tiene el modelo descargado. `detail` dice si falta Ollama o falta el modelo.
+- **500:** Ollama falla por otra causa o el modelo devuelve una respuesta vacía. El cuerpo no lleva detalles internos; la causa queda en el registro del servidor, sin el texto de la conversación.
 
 ### 2. App móvil
 
@@ -64,14 +66,15 @@ El fichero `.env` es local y no se sube al repositorio. [`.env.example`](.env.ex
 
 `MANGO_OLLAMA_MODEL` elige el modelo de Ollama que usa `/chat`; sin ella, o vacía, es `qwen3.5:9b`. El servidor no carga `.env`: la variable se pone en el entorno del proceso que arranca `uvicorn`, y el modelo tiene que estar descargado con `ollama pull`.
 
-No pongas en `MANGO_OLLAMA_MODEL` un modelo de nube (etiqueta `:cloud`): Ollama reenviaría la conversación a ollama.com y saldría del ordenador. Para impedirlo, arranca Ollama con `OLLAMA_NO_CLOUD=1`, que desactiva sus funciones de nube.
+Con un modelo de nube, Ollama reenviaría la conversación a ollama.com y saldría del ordenador. Por eso el servidor no arranca si `MANGO_OLLAMA_MODEL` acaba en `:cloud` o en `-cloud`, sin distinguir mayúsculas. Para cubrir los modelos de nube con otro nombre, arranca Ollama con `OLLAMA_NO_CLOUD=1`, que desactiva sus funciones de nube.
 
 ## Cuando algo falla
 
 | Síntoma | Qué hacer |
 | --- | --- |
 | La app no conecta con el servidor | Comprueba que el servidor está arrancado y que Tailscale está activo en el ordenador y en el móvil. |
-| `/chat` responde 503 y dice que Ollama no está en marcha | Arranca Ollama y vuelve a intentarlo. |
+| El servidor no arranca y el error dice que no se admiten modelos de nube | Pon en `MANGO_OLLAMA_MODEL` un modelo local descargado, o quita la variable para usar `qwen3.5:9b`, y vuelve a arrancar el servidor. |
+| `/chat` responde 503 y dice que Ollama no está en marcha | Arranca Ollama, o comprueba que sigue en marcha si la respuesta se cortó a medias, y vuelve a intentarlo. |
 | `/chat` responde 503 y dice que el modelo no está descargado | Descarga el modelo que nombra el mensaje con `ollama pull`, o pon en `MANGO_OLLAMA_MODEL` uno ya descargado y vuelve a arrancar el servidor. |
 
 ## Documentación

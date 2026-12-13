@@ -12,10 +12,16 @@ from app.services.chat import ChatModel
 OLLAMA_HOST = "http://127.0.0.1:11434"
 DEFAULT_MODEL = "qwen3.5:9b"
 MODEL_VARIABLE = "MANGO_OLLAMA_MODEL"
+CLOUD_SUFFIXES = (":cloud", "-cloud")
 
 
 def model_from_environment(environ: Mapping[str, str]) -> str:
-    return environ.get(MODEL_VARIABLE, "").strip() or DEFAULT_MODEL
+    model = environ.get(MODEL_VARIABLE, "").strip() or DEFAULT_MODEL
+    if model.lower().endswith(CLOUD_SUFFIXES):
+        raise ValueError(
+            f"{MODEL_VARIABLE}={model}: no se admiten modelos de nube"
+        )
+    return model
 
 
 def create_app(chat_model: ChatModel | None = None) -> FastAPI:

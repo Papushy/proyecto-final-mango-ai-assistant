@@ -1,5 +1,6 @@
 import socket
 
+import httpx
 import ollama
 import pytest
 
@@ -46,6 +47,7 @@ def test_chat_sends_model_and_messages():
                 {"role": "system", "content": "prompt"},
                 {"role": "user", "content": "hola"},
             ],
+            "options": {"num_ctx": 16384},
         }
     ]
 
@@ -91,3 +93,34 @@ def test_other_response_errors_propagate(error):
         OllamaChatModel("un-modelo", FakeClient(error=error)).chat(MESSAGES)
 
     assert raised.value is error
+
+
+@pytest.mark.parametrize(
+    "error",
+    [httpx.ReadError("corte"), httpx.RemoteProtocolError("corte")],
+    ids=["red", "protocolo_remoto"],
+)
+def test_network_errors_become_model_unavailable(error):
+    with pytest.raises(ModelUnavailableError) as raised:
+        OllamaChatModel("un-modelo", FakeClient(error=error)).chat(MESSAGES)
+
+    assert raised.value.__cause__ is error
+
+
+def test_other_transport_errors_propagate():
+    error = httpx.ReadTimeout("tarda demasiado")
+
+    with pytest.raises(httpx.ReadTimeout) as raised:
+        OllamaChatModel("un-modelo", FakeClient(error=error)).chat(MESSAGES)
+
+    assert raised.value is error
+
+
+@pytest.mark.parametrize(
+    "content", [None, "", "  \n\t "], ids=["ausente", "vacio", "espacios"]
+)
+def test_empty_reply_raises(content):
+    client = FakeClient(content=content, thinking="razonamiento")
+
+    with pytest.raises(RuntimeError):
+        OllamaChatModel("un-modelo", client).chat(MESSAGES)

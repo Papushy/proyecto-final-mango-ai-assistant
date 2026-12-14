@@ -35,5 +35,5 @@ Queda fuera:
 
 - **Rol en el tratamiento:** responsable.
 - **Interesados:** el propio usuario, mayor de 14 años.
-- **Categorías especiales:** sí, datos de salud (lesiones, dolor y estado físico). Solo se tratan durante la conversación con el modelo local y no se guardan en la base de datos.
+- **Categorías especiales:** sí, datos de salud (lesiones, dolor y estado físico). Solo se tratan durante la conversación con el modelo local, que puede conservar el contexto en la memoria del ordenador hasta 30 minutos después de la última respuesta, y no se guardan en la base de datos.
 - **Estado de la DPIA:** pendiente.

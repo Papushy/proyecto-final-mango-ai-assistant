@@ -3,12 +3,9 @@ from collections.abc import Sequence
 import httpx
 import ollama
 
-from app.services.chat import (
-    ChatMessage,
-    ChatModel,
-    ModelNotFoundError,
-    ModelUnavailableError,
-)
+from app.services.data_model.chat_message import ChatMessage
+from app.services.model.chat_model import ChatModel
+from app.services.model.errors import ModelNotFoundError, ModelUnavailableError
 
 CONTEXT_LENGTH = 16384
 KEEP_ALIVE = "30m"

@@ -1,3 +1,4 @@
+import importlib
 import os
 import sqlite3
 import subprocess
@@ -5,8 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from app.database.create_database import initialize
-from app.database.create_database.initialize import initialize_database
+from app.database.sqlite import initialize
+from app.database.sqlite.initialize import initialize_database
 
 
 def tables(path):
@@ -37,9 +38,17 @@ def test_does_not_modify_existing_database(tmp_path):
     assert path.stat().st_mtime_ns == mtime
 
 
+def test_create_database_is_not_importable():
+    root = Path(__file__).resolve().parents[5]
+    folder = root / "src-server" / "app" / "database" / "create_database"
+    assert not folder.exists()
+    with pytest.raises(ImportError):
+        importlib.import_module("app.database.create_database")
+
+
 def test_git_ignores_mango_db():
     root = Path(__file__).resolve().parents[5]
-    folder = "src-server/app/database/create_database/data"
+    folder = "src-server/app/database/data"
     for name in ("mango.db", "mango.db-journal", "mango.db-wal", "mango.db-shm"):
         result = subprocess.run(
             ["git", "check-ignore", "-q", f"{folder}/{name}"],
@@ -56,8 +65,10 @@ def test_creates_folder_if_missing(tmp_path):
 
 def test_failure_leaves_no_file(tmp_path, monkeypatch):
     schemas = tmp_path / "schemas"
-    schemas.mkdir()
-    (schemas / "001_create_routines.sql").write_text("CREATE TABLE ???;", encoding="utf-8")
+    (schemas / "rutinas").mkdir(parents=True)
+    (schemas / "rutinas" / "001_create_routines.sql").write_text(
+        "CREATE TABLE ???;", encoding="utf-8"
+    )
     monkeypatch.setattr(initialize, "SCHEMAS_FOLDER", schemas)
     path = tmp_path / "mango.db"
     with pytest.raises(sqlite3.Error):

@@ -48,8 +48,20 @@ def test_chat_sends_model_and_messages():
                 {"role": "user", "content": "hola"},
             ],
             "options": {"num_ctx": 16384},
+            "think": False,
+            "keep_alive": "30m",
         }
     ]
+
+
+@pytest.mark.parametrize("model", ["qwen3.5:9b", "llama3.2"])
+def test_chat_disables_thinking_for_any_model(model):
+    client = FakeClient()
+
+    OllamaChatModel(model, client).chat(MESSAGES)
+
+    assert client.calls[0]["model"] == model
+    assert client.calls[0]["think"] is False
 
 
 def test_connection_error_becomes_model_unavailable():

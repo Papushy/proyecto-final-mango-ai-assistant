@@ -7,16 +7,16 @@ Reglamento (UE) 2016/679, art. 35. Fecha: 2026-12-11.
 
 - **Rol en el tratamiento:** responsable.
 - **Interesados:** el propio usuario, mayor de 14 años.
-- **Categorías especiales:** sí, datos de salud (lesiones, dolor y estado físico). Solo se tratan durante la conversación con el modelo local y no se guardan en la base de datos.
+- **Categorías especiales:** sí, datos de salud (lesiones, dolor y estado físico). Solo se tratan durante la conversación con el modelo local, que puede conservar el contexto en la memoria del ordenador hasta 30 minutos después de la última respuesta, y no se guardan en la base de datos.
 - **Estado de la DPIA:** pendiente. Este documento es su base.
 
-Fuente: docs/CONSTITUTION.md, sección «Datos personales»
+Fuente: docs/CONSTITUTION.md, sección «Datos personales»; el plazo de 30 minutos en memoria, src-server/app/llm/ollama_chat.py
 
 ## 1. Descripción del tratamiento y sus fines
 
 - **Datos que se guardan:** solo rutinas de entrenamiento: el día y el nombre de cada rutina, y el nombre, las series, las repeticiones, el peso y el orden de cada ejercicio. Se guardan en un fichero SQLite en el ordenador del usuario (`src-server/app/database/create_database/data/mango.db`), fuera del repositorio.
 - **Datos que no se guardan:** lo que el usuario cuenta de su cuerpo o su estado (lesiones, dolor, cansancio). El modelo local lo recibe durante la conversación y el asistente no lo recuerda entre conversaciones.
-- **Mensajes de la conversación:** solo viven durante la petición a `/chat`. El servidor no los guarda en la base de datos, en ficheros ni en los registros, y el único destino al que los envía es Ollama en el propio ordenador (`http://127.0.0.1:11434`), con la dirección fijada en el código. El servidor no arranca si el nombre del modelo acaba en `:cloud` o en `-cloud`, las formas de nombre de los modelos de nube; arrancar Ollama con `OLLAMA_NO_CLOUD=1` cubre los modelos de nube con otro nombre.
+- **Mensajes de la conversación:** en el servidor solo viven durante la petición a `/chat`. El servidor no los guarda en la base de datos, en ficheros ni en los registros, y el único destino al que los envía es Ollama en el propio ordenador (`http://127.0.0.1:11434`), con la dirección fijada en el código. El servidor no arranca si el nombre del modelo acaba en `:cloud` o en `-cloud`, las formas de nombre de los modelos de nube; arrancar Ollama con `OLLAMA_NO_CLOUD=1` cubre los modelos de nube con otro nombre. El servidor pide a Ollama que mantenga el modelo cargado 30 minutos después de cada respuesta, un plazo fijado en el código; mientras sigue cargado, Ollama puede conservar el contexto de la última conversación en la memoria del ordenador. Lo libera al descargar el modelo, cuando pasan esos 30 minutos sin peticiones o antes con `ollama stop <modelo>`.
 - **Conservación:** las rutinas y los ejercicios se guardan hasta que el usuario los elimina. Ninguna función los borra por plazo ni de forma automática, y eliminar una rutina elimina también sus ejercicios.
 - **Fines:** recordar la rutina de cada día y dar consejos orientativos sobre lo que el usuario comenta.
 - **Sistemas:** app móvil Tauri 2, servidor local, modelo local en Ollama y conexión por Tailscale desde fuera de casa.

@@ -13,7 +13,7 @@ Fecha: 2026-12-11.
 | Acceso remoto | Tailscale entre el móvil y el ordenador | Es la vía para llegar al servidor desde fuera de casa |
 | Fichero .env | Raíz del proyecto, en el ordenador del usuario | Lleva el token del forge |
 
-Fuente: docs/CONSTITUTION.md, secciones «Alcance» y «Principios»; entrevista (2026-12-11); src-server/app/database/create_database/initialize.py y .gitignore
+Fuente: docs/CONSTITUTION.md, secciones «Alcance» y «Principios»; entrevista (2026-12-11); src-server/app/database/create_database/initialize.py y .gitignore; el plazo de 30 minutos en memoria, src-server/app/llm/ollama_chat.py
 
 ## Actores
 

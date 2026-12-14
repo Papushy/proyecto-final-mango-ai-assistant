@@ -1,3 +1,5 @@
+from datetime import date
+
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
@@ -7,6 +9,7 @@ from app.services.chat import reply_to_chat
 from app.services.data_model.chat_message import ChatMessage
 from app.services.model.chat_model import ChatModel
 from app.services.model.errors import ModelNotFoundError, ModelUnavailableError
+from app.services.model.training_reader import TrainingReader
 
 MAX_MESSAGES = 50
 CONVERSATION_LIMIT_CODE = "conversation_limit"
@@ -14,6 +17,14 @@ CONVERSATION_LIMIT_CODE = "conversation_limit"
 
 def get_chat_model(request: Request) -> ChatModel:
     return request.app.state.chat_model
+
+
+def get_training_reader(request: Request) -> TrainingReader:
+    return request.app.state.training_reader
+
+
+def get_today(request: Request) -> date:
+    return request.app.state.today()
 
 
 router = APIRouter()
@@ -24,7 +35,12 @@ router = APIRouter()
     response_model=ChatResponse,
     responses={422: {"description": "Petición no válida o límite de mensajes."}},
 )
-def chat(body: ChatRequest, chat_model: ChatModel = Depends(get_chat_model)):
+def chat(
+    body: ChatRequest,
+    chat_model: ChatModel = Depends(get_chat_model),
+    training_reader: TrainingReader = Depends(get_training_reader),
+    today: date = Depends(get_today),
+):
     if len(body.messages) > MAX_MESSAGES:
         return JSONResponse(
             status_code=422,
@@ -40,7 +56,7 @@ def chat(body: ChatRequest, chat_model: ChatModel = Depends(get_chat_model)):
         ChatMessage(message.role, message.content) for message in body.messages
     ]
     try:
-        reply = reply_to_chat(chat_model, messages)
+        reply = reply_to_chat(chat_model, training_reader, messages, today)
     except ModelUnavailableError as error:
         raise HTTPException(
             status_code=503,

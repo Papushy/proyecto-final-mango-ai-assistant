@@ -2,7 +2,7 @@
 
 Asistente de IA móvil que guarda, edita, elimina y consulta rutinas de entrenamiento por conversación. La app Tauri 2 corre en el móvil; el servidor, la base de datos y el modelo de IA corren en tu ordenador, y el móvil se conecta a él también fuera de casa.
 
-> **Estado:** del servidor existen la base de datos y la API. La base de datos tiene los esquemas de las tablas de rutinas y ejercicios, la función que crea el fichero y las funciones que guardan, editan, eliminan y consultan rutinas y ejercicios. La API tiene `POST /chat`, que responde a una conversación con el modelo local de Ollama. El agente con funciones sobre rutinas y la app aún no existen, así que el resto de los requisitos y del arranque describe el stack previsto.
+> **Estado:** del servidor existen la base de datos y la API. La base de datos tiene los esquemas de las tablas de rutinas y ejercicios, la función que crea el fichero y las funciones que guardan, editan, eliminan y consultan rutinas y ejercicios. La API tiene `POST /chat`, que responde a una conversación con el modelo local de Ollama; el modelo consulta las rutinas guardadas y el catálogo de ejercicios con funciones de solo lectura. Crear, editar o eliminar rutinas desde el chat y la app aún no existen, así que el resto de los requisitos y del arranque describe el stack previsto.
 
 ## Requisitos
 
@@ -32,7 +32,7 @@ La base de datos es el fichero `src-server/app/database/data/mango.db`, que no s
 
 Los módulos `app/database/dao/routines.py` y `app/database/dao/exercises.py` guardan, editan, eliminan y consultan rutinas y ejercicios. Cada función recibe como primer parámetro una conexión SQLite abierta y no confirma la transacción: la confirma quien la llama. Eliminar una rutina elimina también sus ejercicios. `get_routine_by_name` devuelve una lista con todas las rutinas de ese nombre, vacía si no hay ninguna.
 
-`app/database/dao/exercise_catalog.py` consulta el catálogo de ejercicios (solo lectura). Admite filtros opcionales por grupo muscular principal, material y nivel, y por articulaciones a evitar. Expone el vocabulario admitido en constantes. Si un filtro lleva un valor desconocido, lanza un error que nombra el filtro y no repite el valor recibido. Nada en el servidor llama a esta consulta todavía.
+`app/database/dao/exercise_catalog.py` consulta el catálogo de ejercicios (solo lectura). Admite filtros opcionales por grupo muscular principal, material y nivel, y por articulaciones a evitar. Expone el vocabulario admitido en constantes. Si un filtro lleva un valor desconocido, lanza un error que nombra el filtro y no repite el valor recibido. El chat la usa con la función de consulta del catálogo.
 
 Para conversar con el modelo, descarga con Ollama el modelo por defecto, `qwen3.5:9b`, y arranca el servidor desde `src-server/` con Ollama en marcha:
 
@@ -45,7 +45,9 @@ El servidor escucha solo en el propio ordenador, en `http://127.0.0.1:8000`, el 
 
 `POST /chat` recibe la conversación entera, de la más antigua a la más reciente, y devuelve la respuesta del modelo. El servidor no guarda la conversación: cada petición lleva el historial completo.
 
-El servidor pide al modelo respuestas breves y directas; para más detalle, pídeselo en la conversación. Siempre que menciones dolor o una lesión, aunque pidas otra cosa, como una rutina, le pide que diga primero que pares el ejercicio que duele y consultes a un profesional. El modelo no siempre cumple estas instrucciones: sus consejos son orientativos. Las respuestas de `POST /chat` no llevan garantizado el aviso de que los consejos no sustituyen a un profesional; la app tendrá que mostrarlo de forma fija.
+Para responder, el modelo puede usar dos funciones de solo lectura: consultar la rutina guardada de un día de la semana o de `hoy`, y consultar el catálogo con filtros por grupo muscular principal, material, nivel y articulaciones a evitar. `hoy` es la fecha del ordenador del servidor en el momento de la petición. La consulta del catálogo devuelve como mucho 10 ejercicios y cuántos cumplían los filtros. Las funciones abren la base en modo solo lectura: desde el chat no se crean, editan ni eliminan rutinas. El servidor ejecuta como mucho cuatro llamadas a funciones por mensaje; si el modelo pide alguna, hace una segunda llamada al modelo con los resultados para obtener la respuesta, que tarda más. Las llamadas a funciones y sus resultados no llegan al cliente.
+
+El servidor pide al modelo respuestas breves y directas; para más detalle, pídeselo en la conversación. Siempre que menciones dolor o una lesión, aunque pidas otra cosa, como una rutina, le pide que diga primero que pares el ejercicio que duele y consultes a un profesional, y que pase la articulación que duele como articulación a evitar al consultar el catálogo. El modelo no siempre cumple estas instrucciones: sus consejos son orientativos. Si el servidor consulta el catálogo evitando al menos una articulación, añade al final de la respuesta un aviso fijo que recomienda consultar a un profesional. Ese aviso depende de que el modelo pase la articulación a evitar; en el resto de respuestas, el aviso de que los consejos no sustituyen a un profesional no está garantizado y la app tendrá que mostrarlo de forma fija.
 
 El servidor pide a Ollama una ventana de contexto de 16384 tokens; una ventana mayor usaría más memoria del ordenador. Una conversación que no cabe en esa ventana no llega entera al modelo, aunque `/chat` responda 200.
 
@@ -56,7 +58,7 @@ El servidor pide al modelo que no razone y a Ollama que mantenga el modelo carga
 - **422 con `"code": "conversation_limit"`:** la conversación pasa de 50 mensajes. El servidor no llama al modelo y `detail` pide empezar una conversación nueva.
 - **422 sin `code`:** la petición no tiene la forma de arriba. El servidor no llama al modelo y `detail` lista los errores sin repetir el texto enviado.
 - **503:** Ollama no está en marcha, corta la conexión a media respuesta o no tiene el modelo descargado. `detail` dice si falta Ollama o falta el modelo.
-- **500:** Ollama falla por otra causa o el modelo devuelve una respuesta vacía. El cuerpo no lleva detalles internos; la causa queda en el registro del servidor, sin el texto de la conversación.
+- **500:** Ollama falla por otra causa, el modelo devuelve una respuesta vacía o el servidor no puede leer la base de datos. El cuerpo no lleva detalles internos; la causa queda en el registro del servidor, sin el texto de la conversación.
 
 ### 2. App móvil
 

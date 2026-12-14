@@ -9,10 +9,10 @@ El servidor es una sola carpeta pequeña, en variante ligera: sin capa de domini
 | Rol | Ruta o glob | Notas |
 | --- | --- | --- |
 | Presentación | `src-server/app/api/` | Rutas de FastAPI; modelos Pydantic en `api/model/` |
-| Aplicación | `src-server/app/services/` | Casos de uso; dataclasses en `services/data_model/` y puerto en `services/model/`; no importa FastAPI ni `ollama` |
+| Aplicación | `src-server/app/services/` | Casos de uso; funciones del agente en `services/chat_tools.py`; dataclasses en `services/data_model/`; puertos del modelo y de lectura de rutinas y catálogo en `services/model/`; no importa FastAPI, `ollama`, `sqlite3` ni `app/database/` |
 | Dominio | No aplica | Variante ligera: sin capa de dominio propia |
 | Infraestructura | `src-server/app/llm/` | Adaptador de Ollama en `llm/model/`; implementa el puerto del modelo de la Aplicación |
-| Infraestructura | `src-server/app/database/` | Dataclasses en `data_model/`, funciones de base en `dao/`, SQL en `sqlite/query/<tabla>/`, con los esquemas numerados y aplicados en orden; la versión del esquema se guarda en la base (`user_version`) y una base existente recibe los esquemas pendientes sin perder rutinas; fichero SQLite en `data/`, fuera del repositorio |
+| Infraestructura | `src-server/app/database/` | Dataclasses en `data_model/`, funciones de base en `dao/`, adaptador en `model/` que implementa el puerto de lectura de la Aplicación con la base en modo solo lectura, SQL en `sqlite/query/<tabla>/`, con los esquemas numerados y aplicados en orden; la versión del esquema se guarda en la base (`user_version`) y una base existente recibe los esquemas pendientes sin perder rutinas; fichero SQLite en `data/`, fuera del repositorio |
 | Shared | No aplica | |
 | Platform | No aplica | |
 | Raíz de composición | `src-server/app/application.py` | Crea la app de FastAPI y conecta las piezas. `uvicorn main:app` resuelve `app` por `src-server/main.py`, que solo la reexporta |
@@ -29,8 +29,9 @@ src-server/app/
     model/                modelos Pydantic
     tests/
   services/               aplicación: casos de uso
-    data_model/           dataclasses de la conversación
-    model/                puerto del modelo y excepciones
+    chat_tools.py         funciones del agente
+    data_model/           dataclasses de la conversación y de las lecturas
+    model/                puertos del modelo y de lectura, y excepciones
     tests/
   llm/                    infraestructura del modelo
     model/                adaptador de Ollama
@@ -39,6 +40,8 @@ src-server/app/
     data/                 fichero SQLite, fuera del repositorio
     data_model/           dataclasses de rutinas y ejercicios
     dao/                  funciones de base
+      tests/
+    model/                adaptador del puerto de lectura
       tests/
     sqlite/
       initialize.py       arranque de la base y migraciones
@@ -92,14 +95,14 @@ Los identificadores del código van en inglés. La spec y la documentación nomb
 
 ## Verificación de fronteras
 
-- Herramienta: ninguna. Fronteras no comprobadas.
-- Comando: no aplica.
+- Herramienta: ninguna. Un test de pytest comprueba que `app/services/` no importa `app.database`, `app.llm`, `ollama`, `fastapi` ni `sqlite3`; el resto de fronteras no se comprueba.
+- Comando: desde `src-server/`, `.venv/Scripts/python -m pytest -q app/services/tests/test_chat_tools.py::test_services_do_not_import_infrastructure`, que también corre con la suite entera.
 
 ## Excepciones y decisiones
 
 | Fecha | Regla | Decisión | Motivo |
 | --- | --- | --- | --- |
-| 2026-12-11 | R-EST-06 (DEF) | Sin herramienta de verificación de fronteras | El servidor es una carpeta pequeña y la persona responsable prefiere no añadir herramientas |
+| 2026-12-11 | R-EST-06 (DEF) | Sin herramienta de verificación de fronteras; solo un test comprueba los imports de `app/services/` | El servidor es una carpeta pequeña y la persona responsable prefiere no añadir herramientas |
 | 2026-12-11 | R-GEN-05 | Variante ligera en el servidor | No hay reglas de negocio |
 | 2026-12-11 | R-EST-09, R-EST-10 | Identificadores del código en inglés; los verbos del negocio en español quedan para la spec y la documentación | Decisión de la persona responsable. El esquema SQL sigue en español por ser el modelo de datos |
 | 2026-12-14 | R-EST-07, R-EST-08, R-FLU-08 | En `src-server/app/`, la dataclass va en `data_model/` de su carpeta, la función de base en `database/dao/`, el SQL en `database/sqlite/query/<tabla>/` y la clase que no es dataclass en `model/` de su carpeta. `main.py` reexporta `app` en una línea. La raíz de composición es `app/application.py` | Convención de ubicación para el desarrollo futuro. uvicorn impone `main.py` y la composición queda en la raíz |

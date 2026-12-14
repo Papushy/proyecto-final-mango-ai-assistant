@@ -31,16 +31,16 @@ Fuente: entrevista (2026-12-11)
 
 | Id | Amenaza | Activo | Mitigación |
 | --- | --- | --- | --- |
-| T-01 | Inyección de instrucciones | Rutinas y funciones del agente | Prevista: el agente solo puede ejecutar funciones sobre rutinas, con validación de los parámetros, y no tiene acceso a ficheros ni a la red |
-| T-02 | Fuga de datos por las respuestas | Conversación y rutinas | Parcial: el servidor no guarda la conversación, y ni sus registros ni sus respuestas de error llevan el texto de los mensajes. Prevista: el agente solo consulta rutinas guardadas y no memoriza datos de salud |
+| T-01 | Inyección de instrucciones | Rutinas y funciones del agente | Parcial: el agente solo tiene dos funciones de solo lectura, la rutina de un día y el catálogo, y no tiene acceso a ficheros ni a la red. Las funciones validan sus argumentos antes de consultar; con un nombre desconocido o un argumento no válido, devuelven un error al modelo sin ejecutar la consulta. Abren la base en modo solo lectura y el servidor ejecuta como mucho cuatro llamadas a funciones por mensaje. Prevista: la validación de las funciones de escritura |
+| T-02 | Fuga de datos por las respuestas | Conversación y rutinas | Parcial: el servidor no guarda la conversación, y ni sus registros ni sus respuestas de error llevan el texto de los mensajes ni los argumentos de las funciones del agente. El agente solo consulta las rutinas guardadas y el catálogo, no tiene funciones para guardar datos de salud, y las llamadas a funciones y sus resultados no llegan al cliente. Prevista: la parte de la app |
 | T-03 | Envenenamiento de datos | Rutinas | Prevista: solo el usuario edita las rutinas, y los cambios pasan por las funciones validadas del servidor |
 | T-04 | Acceso no autorizado al servidor desde internet | Acceso remoto y rutinas | Hoy el servidor solo escucha en el propio ordenador (`127.0.0.1`). Prevista: con la conexión remota, el servidor solo escucha en la interfaz de Tailscale y no se expone a internet |
 | T-05 | Robo o pérdida del móvil | Rutinas y conversación | Sin mitigación decidida |
 | T-06 | Pérdida de las rutinas | Rutinas | Sin mitigación decidida |
 
-Fuente: docs/CONSTITUTION.md, sección «Principios»; entrevista (2026-12-11); src-server/app/api/chat.py y src-server/app/application.py
+Fuente: docs/CONSTITUTION.md, sección «Principios»; entrevista (2026-12-11); src-server/app/api/chat.py y src-server/app/application.py; src-server/app/services/chat.py, src-server/app/services/chat_tools.py y src-server/app/database/model/sqlite_training_reader.py
 
-> **Hueco:** T-05 y T-06 no tienen mitigación. T-02 está implementada solo en la parte del servidor, y T-01, T-03 y T-04 siguen sin implementar: del sistema existen la base de datos y `POST /chat` del servidor, y el agente, la app y la conexión remota aún no existen.
+> **Hueco:** T-05 y T-06 no tienen mitigación. T-01 está implementada para las funciones de lectura del agente y T-02 solo en la parte del servidor; T-03 y T-04 siguen sin implementar. Del sistema existen la base de datos, `POST /chat` y las funciones de lectura del agente; las funciones de escritura, la app y la conexión remota aún no existen.
 
 ## Riesgo residual
 

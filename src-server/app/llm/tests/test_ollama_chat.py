@@ -1,3 +1,4 @@
+import json
 import socket
 
 import httpx
@@ -5,12 +6,16 @@ import ollama
 import pytest
 
 from app.llm.model.ollama_chat import OllamaChatModel
-from app.services.data_model.chat_message import ChatMessage
+from app.services.data_model.chat_message import ChatMessage, ToolCall
+from app.services.data_model.model_reply import ModelReply, ToolDefinition
 from app.services.model.errors import ModelNotFoundError, ModelUnavailableError
 
 
 class FakeClient:
-    def __init__(self, content="respuesta", thinking=None, error=None):
+    def __init__(
+        self, content="respuesta", thinking=None, error=None, tool_calls=None
+    ):
+        self.tool_calls = tool_calls
         self.content = content
         self.thinking = thinking
         self.error = error
@@ -22,7 +27,10 @@ class FakeClient:
             raise self.error
         return ollama.ChatResponse(
             message=ollama.Message(
-                role="assistant", content=self.content, thinking=self.thinking
+                role="assistant",
+                content=self.content,
+                thinking=self.thinking,
+                tool_calls=self.tool_calls,
             )
         )
 
@@ -35,7 +43,7 @@ def test_chat_sends_model_and_messages():
 
     reply = OllamaChatModel("un-modelo", client).chat(MESSAGES)
 
-    assert reply == "hola a ti"
+    assert reply == ModelReply("hola a ti")
     # Exactamente estos argumentos: ni `stream` ni `tools`.
     assert client.calls == [
         {
@@ -133,3 +141,126 @@ def test_empty_reply_raises(content):
 
     with pytest.raises(RuntimeError):
         OllamaChatModel("un-modelo", client).chat(MESSAGES)
+
+
+TOOL = ToolDefinition(
+    "una_funcion",
+    "para qué sirve",
+    {
+        "type": "object",
+        "properties": {
+            "day": {"type": "string", "enum": ["hoy", "lunes"]},
+            "joints": {
+                "type": "array",
+                "items": {"type": "string", "enum": ["rodilla"]},
+            },
+        },
+        "required": ["day"],
+    },
+)
+TOOL_HISTORY = [
+    ChatMessage(
+        "assistant", "", tool_calls=(ToolCall("una_funcion", {"day": "hoy"}),)
+    ),
+    ChatMessage("tool", "resultado", tool_name="una_funcion"),
+]
+
+
+def test_chat_sends_tools_when_given():
+    client = FakeClient()
+
+    OllamaChatModel("un-modelo", client).chat(MESSAGES, (TOOL,))
+
+    [call] = client.calls
+    assert set(call) == {
+        "model",
+        "messages",
+        "options",
+        "think",
+        "keep_alive",
+        "tools",
+    }
+    assert call["tools"] == [
+        {
+            "type": "function",
+            "function": {
+                "name": "una_funcion",
+                "description": "para qué sirve",
+                "parameters": TOOL.parameters,
+            },
+        }
+    ]
+
+
+def test_chat_sends_tool_messages():
+    client = FakeClient()
+
+    OllamaChatModel("un-modelo", client).chat(TOOL_HISTORY)
+
+    assert client.calls[0]["messages"] == [
+        {
+            "role": "assistant",
+            "content": "",
+            "tool_calls": [
+                {"function": {"name": "una_funcion", "arguments": {"day": "hoy"}}}
+            ],
+        },
+        {"role": "tool", "content": "resultado", "tool_name": "una_funcion"},
+    ]
+    assert "tools" not in client.calls[0]
+
+
+@pytest.mark.parametrize(
+    "content", [None, "", "  \n "], ids=["ausente", "vacio", "espacios"]
+)
+def test_tool_calls_with_empty_content_are_valid(content):
+    function = ollama.Message.ToolCall.Function(
+        name="una_funcion", arguments={"day": "hoy"}
+    )
+    client = FakeClient(
+        content=content,
+        tool_calls=[ollama.Message.ToolCall(function=function)],
+    )
+
+    reply = OllamaChatModel("un-modelo", client).chat(MESSAGES, (TOOL,))
+
+    assert reply.tool_calls == (ToolCall("una_funcion", {"day": "hoy"}),)
+    assert reply.content == (content or "")
+
+
+def test_real_client_keeps_schema_and_tool_messages_on_the_wire():
+    # Cliente real de `ollama` sin red: la librería valida y serializa.
+    sent = []
+    function = {"name": "una_funcion", "arguments": {"day": "lunes"}}
+
+    def handler(request):
+        sent.append(json.loads(request.content))
+        return httpx.Response(
+            200,
+            json={
+                "model": "un-modelo",
+                "done": True,
+                "message": {
+                    "role": "assistant",
+                    "content": "",
+                    "tool_calls": [{"function": function}],
+                },
+            },
+        )
+
+    client = ollama.Client(
+        host="http://127.0.0.1:11434",
+        trust_env=False,
+        transport=httpx.MockTransport(handler),
+    )
+
+    reply = OllamaChatModel("un-modelo", client).chat(TOOL_HISTORY, (TOOL,))
+
+    assert reply == ModelReply("", (ToolCall("una_funcion", {"day": "lunes"}),))
+    [body] = sent
+    assert body["tools"][0]["function"]["parameters"] == TOOL.parameters
+    assert body["messages"][0]["tool_calls"][0]["function"] == {
+        "name": "una_funcion",
+        "arguments": {"day": "hoy"},
+    }
+    assert body["messages"][1]["tool_name"] == "una_funcion"

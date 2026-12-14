@@ -1,6 +1,7 @@
 import os
-from collections.abc import AsyncIterator, Mapping
+from collections.abc import AsyncIterator, Callable, Mapping
 from contextlib import asynccontextmanager
+from datetime import date
 from pathlib import Path
 
 import ollama
@@ -8,6 +9,7 @@ from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
 
 from app.api.chat import router, validation_error_handler
+from app.database.model.sqlite_training_reader import SqliteTrainingReader
 from app.database.sqlite.initialize import DATABASE_PATH, initialize_database
 from app.llm.model.ollama_chat import OllamaChatModel
 from app.services.model.chat_model import ChatModel
@@ -28,7 +30,9 @@ def model_from_environment(environ: Mapping[str, str]) -> str:
 
 
 def create_app(
-    chat_model: ChatModel | None = None, database_path: Path = DATABASE_PATH
+    chat_model: ChatModel | None = None,
+    database_path: Path = DATABASE_PATH,
+    today: Callable[[], date] = date.today,
 ) -> FastAPI:
     if chat_model is None:
         # trust_env=False: un proxy del entorno (HTTP_PROXY, ALL_PROXY) no
@@ -45,6 +49,8 @@ def create_app(
 
     app = FastAPI(lifespan=lifespan)
     app.state.chat_model = chat_model
+    app.state.training_reader = SqliteTrainingReader(database_path)
+    app.state.today = today
     app.include_router(router)
     app.add_exception_handler(RequestValidationError, validation_error_handler)
     return app

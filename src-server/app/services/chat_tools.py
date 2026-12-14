@@ -1,0 +1,178 @@
+import json
+from collections.abc import Mapping
+from datetime import date
+from typing import Any
+
+from app.services.data_model.chat_message import ToolCall
+from app.services.data_model.model_reply import ToolDefinition, ToolResult
+from app.services.data_model.training import CatalogFilters
+from app.services.model.training_reader import TrainingReader
+
+# En el orden de date.weekday().
+WEEKDAYS = (
+    "lunes",
+    "martes",
+    "miercoles",
+    "jueves",
+    "viernes",
+    "sabado",
+    "domingo",
+)
+TODAY = "hoy"
+GET_ROUTINE_FOR_DAY = "get_routine_for_day"
+GET_CATALOG_EXERCISES = "get_catalog_exercises"
+MAX_CATALOG_RESULTS = 10
+
+
+def weekday_for(day: date) -> str:
+    return WEEKDAYS[day.weekday()]
+
+
+def build_tools(
+    filters: CatalogFilters,
+) -> tuple[ToolDefinition, ToolDefinition]:
+    routine_tool = ToolDefinition(
+        GET_ROUTINE_FOR_DAY,
+        "Consulta la rutina guardada de un día de la semana, con sus "
+        "ejercicios, series, repeticiones y peso.",
+        {
+            "type": "object",
+            "properties": {
+                "day": {
+                    "type": "string",
+                    "enum": [TODAY, *WEEKDAYS],
+                    "description": "Día de la semana que se consulta, u hoy.",
+                }
+            },
+            "required": ["day"],
+        },
+    )
+    catalog_tool = ToolDefinition(
+        GET_CATALOG_EXERCISES,
+        "Consulta ejercicios del catálogo para recomendarlos.",
+        {
+            "type": "object",
+            "properties": {
+                "muscle_group": {
+                    "type": "string",
+                    "enum": list(filters.muscle_groups),
+                    "description": "Grupo muscular principal.",
+                },
+                "equipment": {
+                    "type": "string",
+                    "enum": list(filters.equipment),
+                    "description": "Material disponible.",
+                },
+                "level": {
+                    "type": "string",
+                    "enum": list(filters.levels),
+                    "description": "Nivel del ejercicio.",
+                },
+                "excluded_joints": {
+                    "type": "array",
+                    "items": {"type": "string", "enum": list(filters.joints)},
+                    "description": (
+                        "Articulaciones a evitar, por ejemplo si hay dolor."
+                    ),
+                },
+            },
+        },
+    )
+    return routine_tool, catalog_tool
+
+
+def call_tool(
+    reader: TrainingReader, call: ToolCall, today: date
+) -> ToolResult:
+    # Los errores no repiten los valores recibidos: pueden revelar datos de salud.
+    if call.name not in (GET_ROUTINE_FOR_DAY, GET_CATALOG_EXERCISES):
+        return _error_result("Función desconocida")
+    if not isinstance(call.arguments, Mapping):
+        return _error_result("Los argumentos deben ser un objeto")
+    if call.name == GET_ROUTINE_FOR_DAY:
+        return _call_routine_for_day(reader, call.arguments, today)
+    return _call_catalog_exercises(reader, call.arguments)
+
+
+def _call_routine_for_day(
+    reader: TrainingReader, arguments: Mapping[str, Any], today: date
+) -> ToolResult:
+    day = arguments.get("day")
+    allowed = (TODAY, *WEEKDAYS)
+    if day not in allowed:
+        return _error_result(
+            f"Falta day o no es válido; admitidos: {', '.join(allowed)}"
+        )
+    weekday = weekday_for(today) if day == TODAY else day
+    routine = reader.get_routine_for_weekday(weekday)
+    detail = None
+    if routine is not None:
+        detail = {
+            "nombre": routine.name,
+            "ejercicios": [
+                {
+                    "nombre": exercise.name,
+                    "series": exercise.sets,
+                    "repeticiones": exercise.reps,
+                    "peso_kg": exercise.weight_kg,
+                }
+                for exercise in routine.exercises
+            ],
+        }
+    return _to_result({"dia": weekday, "rutina": detail})
+
+
+def _call_catalog_exercises(
+    reader: TrainingReader, arguments: Mapping[str, Any]
+) -> ToolResult:
+    filters: dict[str, str | None] = {}
+    for filter_name in ("muscle_group", "equipment", "level"):
+        value = arguments.get(filter_name)
+        if value is not None and not isinstance(value, str):
+            return _error_result(f"{filter_name} debe ser una cadena")
+        filters[filter_name] = value or None
+
+    joints = arguments.get("excluded_joints")
+    # Solo null y la cadena vacía equivalen a no evitar nada, no 0 ni False.
+    if joints is None or joints == "":
+        joints = ()
+    elif isinstance(joints, str):
+        joints = (joints,)
+    if not isinstance(joints, (list, tuple)) or not all(
+        isinstance(joint, str) for joint in joints
+    ):
+        return _error_result("excluded_joints debe ser una lista de cadenas")
+    excluded_joints = tuple(joint for joint in joints if joint)
+
+    try:
+        exercises = reader.get_catalog_exercises(
+            **filters, excluded_joints=excluded_joints
+        )
+    except ValueError as error:
+        return _error_result(str(error))
+    return _to_result(
+        {
+            "total": len(exercises),
+            "ejercicios": [
+                {
+                    "nombre": exercise.name,
+                    "grupo_principal": exercise.primary_muscle_group,
+                    "material": exercise.equipment,
+                    "nivel": exercise.level,
+                    "articulaciones": list(exercise.joints),
+                }
+                for exercise in exercises[:MAX_CATALOG_RESULTS]
+            ],
+        },
+        avoids_joints=bool(excluded_joints),
+    )
+
+
+def _to_result(
+    payload: Mapping[str, Any], *, avoids_joints: bool = False
+) -> ToolResult:
+    return ToolResult(json.dumps(payload, ensure_ascii=False), avoids_joints)
+
+
+def _error_result(message: str) -> ToolResult:
+    return _to_result({"error": message})

@@ -21,7 +21,7 @@ Fuente: docs/CONSTITUTION.md, secciones «Alcance» y «Principios»; entrevista
 
 ## Modelos y datos
 
-El sistema usa un modelo de lenguaje de terceros ejecutado en local con Ollama. No hay modelo ni datos de entrenamiento propios, así que no hay model card ni data card. Los datos del sistema son las rutinas del usuario en SQLite.
+El sistema usa un modelo de lenguaje de terceros ejecutado en local con Ollama. No hay modelo ni datos de entrenamiento propios, así que no hay model card ni data card. Los datos del sistema son las rutinas del usuario y un catálogo propio de ejercicios en SQLite; el catálogo aún no se usa desde el chat.
 
 El modelo por defecto es `qwen3.5:9b` en Ollama, con 9.0B parámetros, cuantización Q4_K_M y licencia Apache 2.0. La variable de entorno `MANGO_OLLAMA_MODEL` lo cambia por otro modelo descargado en Ollama. Un modelo de nube reenviaría la conversación a ollama.com, así que el servidor no arranca si el nombre del modelo acaba en `:cloud` o en `-cloud`. Arrancar Ollama con `OLLAMA_NO_CLOUD=1` desactiva sus funciones de nube y cubre los modelos de nube con otro nombre.
 

@@ -1,11 +1,17 @@
 import os
-from collections.abc import Mapping
+from collections.abc import AsyncIterator, Mapping
+from contextlib import asynccontextmanager
+from pathlib import Path
 
 import ollama
 from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
 
 from app.api.chat import router, validation_error_handler
+from app.database.create_database.initialize import (
+    DATABASE_PATH,
+    initialize_database,
+)
 from app.llm.ollama_chat import OllamaChatModel
 from app.services.chat import ChatModel
 
@@ -24,7 +30,9 @@ def model_from_environment(environ: Mapping[str, str]) -> str:
     return model
 
 
-def create_app(chat_model: ChatModel | None = None) -> FastAPI:
+def create_app(
+    chat_model: ChatModel | None = None, database_path: Path = DATABASE_PATH
+) -> FastAPI:
     if chat_model is None:
         # trust_env=False: un proxy del entorno (HTTP_PROXY, ALL_PROXY) no
         # puede desviar la conversación fuera del ordenador.
@@ -32,7 +40,13 @@ def create_app(chat_model: ChatModel | None = None) -> FastAPI:
             model_from_environment(os.environ),
             ollama.Client(host=OLLAMA_HOST, trust_env=False),
         )
-    app = FastAPI()
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        initialize_database(database_path)
+        yield
+
+    app = FastAPI(lifespan=lifespan)
     app.state.chat_model = chat_model
     app.include_router(router)
     app.add_exception_handler(RequestValidationError, validation_error_handler)

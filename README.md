@@ -28,9 +28,11 @@ python -m venv .venv
 
 En Linux y macOS, el intérprete del entorno es `.venv/bin/python`.
 
-La base de datos es el fichero `src-server/app/database/create_database/data/mango.db`, que no se sube al repositorio. Lo crea la función `initialize_database` de `app/database/create_database/initialize.py` si no existe, y no toca uno que ya existe. El servidor la llamará al arrancar; hoy la usan los tests.
+La base de datos es el fichero `src-server/app/database/create_database/data/mango.db`, que no se sube al repositorio. El servidor crea o actualiza la base al arrancar, antes de atender peticiones, llamando a `initialize_database` de `app/database/create_database/initialize.py` desde el ciclo de vida de FastAPI. Crear la app sin arrancarla no crea el fichero. La versión del esquema va en la propia base (`PRAGMA user_version`). Una base existente recibe los esquemas SQL pendientes en `create_database/queries/` sin perder rutinas ni ejercicios; una base al día no se modifica.
 
 Los módulos `app/database/routines.py` y `app/database/exercises.py` guardan, editan, eliminan y consultan rutinas y ejercicios. Cada función recibe como primer parámetro una conexión SQLite abierta y no confirma la transacción: la confirma quien la llama. Eliminar una rutina elimina también sus ejercicios. `get_routine_by_name` devuelve una lista con todas las rutinas de ese nombre, vacía si no hay ninguna.
+
+`app/database/exercise_catalog.py` consulta el catálogo de ejercicios (solo lectura). Admite filtros opcionales por grupo muscular principal, material y nivel, y por articulaciones a evitar. Expone el vocabulario admitido en constantes. Si un filtro lleva un valor desconocido, lanza un error que nombra el filtro y no repite el valor recibido. Nada en el servidor llama a esta consulta todavía.
 
 Para conversar con el modelo, descarga con Ollama el modelo por defecto, `qwen3.5:9b`, y arranca el servidor desde `src-server/` con Ollama en marcha:
 
@@ -78,6 +80,7 @@ Con un modelo de nube, Ollama reenviaría la conversación a ollama.com y saldr�
 | --- | --- |
 | La app no conecta con el servidor | Comprueba que el servidor está arrancado y que Tailscale está activo en el ordenador y en el móvil. |
 | El servidor no arranca y el error dice que no se admiten modelos de nube | Pon en `MANGO_OLLAMA_MODEL` un modelo local descargado, o quita la variable para usar `qwen3.5:9b`, y vuelve a arrancar el servidor. |
+| El servidor no arranca porque no reconoce la base de datos | El fichero `mango.db` no coincide con un esquema conocido, o tiene una versión de esquema mayor que la del código. Haz copia de seguridad del fichero y crea una base nueva, o restaura una copia compatible. |
 | `/chat` responde 503 y dice que Ollama no está en marcha | Arranca Ollama, o comprueba que sigue en marcha si la respuesta se cortó a medias, y vuelve a intentarlo. |
 | `/chat` responde 503 y dice que el modelo no está descargado | Descarga el modelo que nombra el mensaje con `ollama pull`, o pon en `MANGO_OLLAMA_MODEL` uno ya descargado y vuelve a arrancar el servidor. |
 

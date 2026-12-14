@@ -1,4 +1,5 @@
 import os
+import shutil
 import sqlite3
 import subprocess
 from pathlib import Path
@@ -6,7 +7,21 @@ from pathlib import Path
 import pytest
 
 from app.database.create_database import initialize
-from app.database.create_database.initialize import initialize_database
+from app.database.create_database.initialize import (
+    LATEST_VERSION,
+    SCHEMAS_FOLDER,
+    initialize_database,
+)
+
+ALL_TABLES = sorted(
+    [
+        "catalogo_articulaciones",
+        "catalogo_ejercicios",
+        "catalogo_grupos_secundarios",
+        "ejercicios",
+        "rutinas",
+    ]
+)
 
 
 def tables(path):
@@ -24,17 +39,143 @@ def test_creates_database_if_missing(tmp_path):
     path = tmp_path / "mango.db"
     initialize_database(path)
     assert path.exists()
-    assert tables(path) == ["ejercicios", "rutinas"]
+    assert tables(path) == ALL_TABLES
+    connection = sqlite3.connect(path)
+    try:
+        count = connection.execute(
+            "SELECT COUNT(*) FROM catalogo_ejercicios"
+        ).fetchone()[0]
+        version = connection.execute("PRAGMA user_version").fetchone()[0]
+    finally:
+        connection.close()
+    assert 60 <= count <= 80
+    assert version == LATEST_VERSION
 
 
-def test_does_not_modify_existing_database(tmp_path):
+def test_rejects_file_that_is_not_a_database(tmp_path):
     path = tmp_path / "mango.db"
     path.write_bytes(b"contenido previo")
-    os.utime(path, (1_000_000_000, 1_000_000_000))
+    with pytest.raises(sqlite3.DatabaseError):
+        initialize_database(path)
+    assert path.read_bytes() == b"contenido previo"
+
+
+def test_upgrades_legacy_database_keeping_routines(tmp_path):
+    path = tmp_path / "mango.db"
+    connection = sqlite3.connect(path)
+    try:
+        connection.executescript(
+            (SCHEMAS_FOLDER / "001_create_routines.sql").read_text(encoding="utf-8")
+            + (SCHEMAS_FOLDER / "002_create_exercises.sql").read_text(encoding="utf-8")
+            + """
+            INSERT INTO rutinas (id, dia, nombre) VALUES (1, 'lunes', 'Pecho');
+            INSERT INTO ejercicios (id, rutina_id, nombre, series, repeticiones, orden)
+            VALUES (1, 1, 'Flexiones', 3, 10, 1);
+            """
+        )
+        connection.commit()
+    finally:
+        connection.close()
+    initialize_database(path)
+    connection = sqlite3.connect(path)
+    try:
+        routine = connection.execute(
+            "SELECT dia, nombre FROM rutinas WHERE id = 1"
+        ).fetchone()
+        exercise = connection.execute(
+            "SELECT nombre, series, repeticiones FROM ejercicios WHERE id = 1"
+        ).fetchone()
+        catalog_count = connection.execute(
+            "SELECT COUNT(*) FROM catalogo_ejercicios"
+        ).fetchone()[0]
+        version = connection.execute("PRAGMA user_version").fetchone()[0]
+    finally:
+        connection.close()
+    assert routine == ("lunes", "Pecho")
+    assert exercise == ("Flexiones", 3, 10)
+    assert 60 <= catalog_count <= 80
+    assert version == LATEST_VERSION
+
+
+def test_up_to_date_database_is_not_modified(tmp_path):
+    path = tmp_path / "mango.db"
+    initialize_database(path)
+    before = path.read_bytes()
     mtime = path.stat().st_mtime_ns
     initialize_database(path)
-    assert path.read_bytes() == b"contenido previo"
+    assert path.read_bytes() == before
     assert path.stat().st_mtime_ns == mtime
+
+
+def test_empty_database_receives_all_schemas(tmp_path):
+    path = tmp_path / "mango.db"
+    sqlite3.connect(path).close()
+    initialize_database(path)
+    assert tables(path) == ALL_TABLES
+
+
+def test_failed_upgrade_leaves_database_unchanged(tmp_path, monkeypatch):
+    schemas = tmp_path / "schemas"
+    shutil.copytree(SCHEMAS_FOLDER, schemas)
+    (schemas / "004_load_exercise_catalog.sql").write_text(
+        "INSERT INTO tabla_inexistente VALUES (1);",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(initialize, "SCHEMAS_FOLDER", schemas)
+    path = tmp_path / "mango.db"
+    connection = sqlite3.connect(path)
+    try:
+        connection.executescript(
+            (schemas / "001_create_routines.sql").read_text(encoding="utf-8")
+            + (schemas / "002_create_exercises.sql").read_text(encoding="utf-8")
+        )
+        connection.commit()
+    finally:
+        connection.close()
+    before = path.read_bytes()
+    with pytest.raises(sqlite3.Error):
+        initialize_database(path)
+    assert path.read_bytes() == before
+    connection = sqlite3.connect(path)
+    try:
+        version = connection.execute("PRAGMA user_version").fetchone()[0]
+        assert connection.execute(
+            "SELECT name FROM sqlite_master WHERE type='table' AND name='catalogo_ejercicios'"
+        ).fetchone() is None
+    finally:
+        connection.close()
+    assert version == 0
+
+
+def test_rejects_newer_schema_version(tmp_path):
+    path = tmp_path / "mango.db"
+    initialize_database(path)
+    connection = sqlite3.connect(path)
+    try:
+        connection.execute(f"PRAGMA user_version = {LATEST_VERSION + 1}")
+        connection.commit()
+    finally:
+        connection.close()
+    before = path.read_bytes()
+    with pytest.raises(sqlite3.DatabaseError) as raised:
+        initialize_database(path)
+    assert str(LATEST_VERSION + 1) in str(raised.value)
+    assert str(LATEST_VERSION) in str(raised.value)
+    assert path.read_bytes() == before
+
+
+def test_rejects_unknown_unversioned_database(tmp_path):
+    path = tmp_path / "mango.db"
+    connection = sqlite3.connect(path)
+    try:
+        connection.execute("CREATE TABLE otra (id INTEGER)")
+        connection.commit()
+    finally:
+        connection.close()
+    before = path.read_bytes()
+    with pytest.raises(sqlite3.DatabaseError, match="versión de esquema"):
+        initialize_database(path)
+    assert path.read_bytes() == before
 
 
 def test_git_ignores_mango_db():

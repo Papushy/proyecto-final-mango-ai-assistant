@@ -12,7 +12,7 @@ El servidor es una sola carpeta pequeña, en variante ligera: sin capa de domini
 | Aplicación | `src-server/app/services/` | Casos de uso y puertos; no importa FastAPI ni `ollama` |
 | Dominio | No aplica | Variante ligera: sin capa de dominio propia |
 | Infraestructura | `src-server/app/llm/` | Adaptador de Ollama que implementa el puerto del modelo de la Aplicación |
-| Infraestructura | `src-server/app/database/` | Esquemas SQL en `create_database/queries/`, numerados, cada uno con su función y aplicados en orden; fichero de la base en `create_database/data/`, fuera del repositorio |
+| Infraestructura | `src-server/app/database/` | Esquemas SQL en `create_database/queries/`, numerados, cada uno con su función y aplicados en orden; la versión del esquema se guarda en la base (`user_version`); una base existente recibe los esquemas pendientes sin perder rutinas; fichero de la base en `create_database/data/`, fuera del repositorio |
 | Shared | No aplica | |
 | Platform | No aplica | |
 | Raíz de composición | `src-server/main.py` | El arranque de FastAPI (`uvicorn main:app`) |

@@ -25,7 +25,7 @@ Queda fuera:
 ## Principios
 
 - Los datos de entrenamiento y las conversaciones no salen del ordenador del usuario: no se llama a servicios externos.
-- La base de datos guarda solo rutinas: el día y el nombre de cada rutina, y el nombre, las series, las repeticiones, el peso y el orden de cada ejercicio. No guarda lesiones, dolor, estado de ánimo ni ningún comentario de la conversación.
+- La base de datos guarda solo rutinas (día, ejercicio, series, repeticiones y peso). No guarda lesiones, dolor, estado de ánimo ni ningún comentario de la conversación.
 - El agente no recuerda entre conversaciones lo que el usuario cuenta de su cuerpo o su estado; solo consulta las rutinas guardadas.
 - Toda función que el agente puede ejecutar sobre las rutinas lleva tests.
 - El agente no da consejos médicos: sus consejos son orientativos y no sustituyen a un profesional.

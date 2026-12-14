@@ -12,7 +12,7 @@ El servidor es una sola carpeta pequeña, en variante ligera: sin capa de domini
 | Aplicación | `src-server/app/services/` | Casos de uso; dataclasses en `services/data_model/` y puerto en `services/model/`; no importa FastAPI ni `ollama` |
 | Dominio | No aplica | Variante ligera: sin capa de dominio propia |
 | Infraestructura | `src-server/app/llm/` | Adaptador de Ollama en `llm/model/`; implementa el puerto del modelo de la Aplicación |
-| Infraestructura | `src-server/app/database/` | Dataclasses en `data_model/`, funciones de base en `dao/`, SQL en `sqlite/query/<tabla>/`; fichero SQLite en `data/`, fuera del repositorio |
+| Infraestructura | `src-server/app/database/` | Dataclasses en `data_model/`, funciones de base en `dao/`, SQL en `sqlite/query/<tabla>/`, con los esquemas numerados y aplicados en orden; la versión del esquema se guarda en la base (`user_version`) y una base existente recibe los esquemas pendientes sin perder rutinas; fichero SQLite en `data/`, fuera del repositorio |
 | Shared | No aplica | |
 | Platform | No aplica | |
 | Raíz de composición | `src-server/app/application.py` | Crea la app de FastAPI y conecta las piezas. `uvicorn main:app` resuelve `app` por `src-server/main.py`, que solo la reexporta |
@@ -54,7 +54,7 @@ src-server/app/
 
 - Una dataclass y sus funciones de mapeo van en `data_model/` de su carpeta.
 - Una función que usa la base va en `database/dao/`. Recibe la conexión SQLite abierta y deja la confirmación de la transacción a quien la llama.
-- El SQL de producción va en `database/sqlite/query/<tabla>/`, un fichero `.sql` por sentencia, en `snake_case`. El esquema de una tabla lleva el prefijo `NNN_descripcion.sql` en la carpeta de esa tabla. `pragma/` y `sqlite_master/` agrupan esas sentencias. `sqlite/initialize.py` aplica los esquemas en orden.
+- El SQL de producción va en `database/sqlite/query/<tabla>/`, un fichero `.sql` por sentencia, en `snake_case`. El esquema de una tabla lleva el prefijo `NNN_descripcion.sql` en la carpeta de esa tabla. `pragma/` y `sqlite_master/` agrupan esas sentencias. `sqlite/initialize.py` aplica los esquemas en orden. Los esquemas 003 y 004 del catálogo abarcan sus tres tablas y van en `catalogo_ejercicios/`.
 - Una clase que no es dataclass va en `model/` de su carpeta.
 - `application.py` crea la app y conecta las piezas (`create_app`, `model_from_environment`). `main.py` tiene una línea de código y reexporta `app` para `uvicorn main:app`.
 

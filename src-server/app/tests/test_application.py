@@ -1,6 +1,10 @@
+import sqlite3
+
 import pytest
+from fastapi.testclient import TestClient
 
 from app import application
+from app.database.sqlite.initialize import LATEST_VERSION, SCHEMAS_FOLDER
 
 
 @pytest.mark.parametrize(
@@ -80,3 +84,73 @@ def test_injected_model_skips_cloud_check(monkeypatch):
     app = application.create_app(chat_model=chat_model)
 
     assert app.state.chat_model is chat_model
+
+
+def test_startup_creates_database_with_catalog(tmp_path):
+    database_path = tmp_path / "mango.db"
+    app = application.create_app(chat_model=object(), database_path=database_path)
+    with TestClient(app):
+        pass
+    connection = sqlite3.connect(database_path)
+    try:
+        count = connection.execute(
+            "SELECT COUNT(*) FROM catalogo_ejercicios"
+        ).fetchone()[0]
+        version = connection.execute("PRAGMA user_version").fetchone()[0]
+    finally:
+        connection.close()
+    assert 60 <= count <= 80
+    assert version == LATEST_VERSION
+
+
+def test_startup_upgrades_legacy_database(tmp_path):
+    database_path = tmp_path / "mango.db"
+    connection = sqlite3.connect(database_path)
+    try:
+        connection.executescript(
+            (SCHEMAS_FOLDER / "rutinas/001_create_routines.sql").read_text(encoding="utf-8")
+            + (SCHEMAS_FOLDER / "ejercicios/002_create_exercises.sql").read_text(encoding="utf-8")
+            + """
+            INSERT INTO rutinas (id, dia, nombre) VALUES (1, 'martes', 'Espalda');
+            INSERT INTO ejercicios (id, rutina_id, nombre, series, repeticiones, orden)
+            VALUES (1, 1, 'Remo', 4, 8, 1);
+            """
+        )
+        connection.commit()
+    finally:
+        connection.close()
+    app = application.create_app(chat_model=object(), database_path=database_path)
+    with TestClient(app):
+        pass
+    connection = sqlite3.connect(database_path)
+    try:
+        routine = connection.execute(
+            "SELECT nombre FROM rutinas WHERE id = 1"
+        ).fetchone()
+        catalog_count = connection.execute(
+            "SELECT COUNT(*) FROM catalogo_ejercicios"
+        ).fetchone()[0]
+    finally:
+        connection.close()
+    assert routine == ("Espalda",)
+    assert catalog_count >= 60
+
+
+def test_create_app_does_not_touch_database(tmp_path):
+    database_path = tmp_path / "mango.db"
+    application.create_app(chat_model=object(), database_path=database_path)
+    assert not database_path.exists()
+
+
+def test_startup_fails_on_unknown_database(tmp_path):
+    database_path = tmp_path / "mango.db"
+    connection = sqlite3.connect(database_path)
+    try:
+        connection.execute("CREATE TABLE desconocida (id INTEGER)")
+        connection.commit()
+    finally:
+        connection.close()
+    app = application.create_app(chat_model=object(), database_path=database_path)
+    with pytest.raises(sqlite3.DatabaseError):
+        with TestClient(app):
+            pass

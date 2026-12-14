@@ -54,17 +54,49 @@ def columns(connection, table):
     return [(r[1], r[2], r[3], r[5]) for r in rows]
 
 
-def test_schemas_create_both_tables_with_their_columns(connection):
+def test_schemas_create_all_tables_with_their_columns(connection):
     tables = connection.execute(
         "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'"
     ).fetchall()
-    assert sorted(t[0] for t in tables) == ["ejercicios", "rutinas"]
+    assert sorted(t[0] for t in tables) == sorted(
+        [
+            "catalogo_articulaciones",
+            "catalogo_ejercicios",
+            "catalogo_grupos_secundarios",
+            "ejercicios",
+            "rutinas",
+        ]
+    )
     assert columns(connection, "rutinas") == ROUTINES_COLUMNS
     assert columns(connection, "ejercicios") == EXERCISES_COLUMNS
     keys = connection.execute("PRAGMA foreign_key_list(ejercicios)").fetchall()
     assert len(keys) == 1
     assert keys[0][2:5] == ("rutinas", "rutina_id", "id")
     assert keys[0][6] == "CASCADE"
+
+
+def test_catalog_accepts_only_vocabulary_values(connection):
+    from app.database.dao.exercise_catalog import EQUIPMENT, JOINTS, LEVELS, MUSCLE_GROUPS
+
+    connection.execute(
+        "INSERT INTO catalogo_ejercicios (id, nombre, grupo_principal, material, nivel, "
+        "instrucciones) VALUES (900, 'Prueba vocabulario', ?, ?, ?, 'texto')",
+        (MUSCLE_GROUPS[0], EQUIPMENT[0], LEVELS[0]),
+    )
+    connection.execute(
+        "INSERT INTO catalogo_grupos_secundarios (ejercicio_id, grupo) VALUES (900, ?)",
+        (MUSCLE_GROUPS[1],),
+    )
+    connection.execute(
+        "INSERT INTO catalogo_articulaciones (ejercicio_id, articulacion) VALUES (900, ?)",
+        (JOINTS[0],),
+    )
+    connection.commit()
+    with pytest.raises(sqlite3.IntegrityError):
+        connection.execute(
+            "INSERT INTO catalogo_ejercicios (id, nombre, grupo_principal, material, nivel, "
+            "instrucciones) VALUES (901, 'Otro', 'piernas', 'barra', 'principiante', 'texto')"
+        )
 
 
 TABLES_QUERY = "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'"

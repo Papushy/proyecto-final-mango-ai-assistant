@@ -1,4 +1,8 @@
+import json
 import logging
+import sqlite3
+import traceback
+from datetime import date
 
 import httpx
 import ollama
@@ -7,11 +11,20 @@ from fastapi.testclient import TestClient
 from starlette import testclient as starlette_testclient
 
 from app.application import create_app
+from app.database.dao.routines import create_routine
+from app.database.sqlite.initialize import initialize_database
 from app.llm.model.ollama_chat import OllamaChatModel
-from app.services.chat import SYSTEM_PROMPT
-from app.services.data_model.chat_message import ChatMessage
+from app.services.chat import PROFESSIONAL_NOTICE, SYSTEM_PROMPT
+from app.services.chat_tools import (
+    GET_CATALOG_EXERCISES,
+    GET_ROUTINE_FOR_DAY,
+    weekday_for,
+)
+from app.services.data_model.chat_message import ChatMessage, ToolCall
+from app.services.data_model.model_reply import ModelReply
 
 SECRET_TEXT = "me-duele-la-rodilla-izquierda"
+MONDAY = date(2026, 12, 14)
 
 
 class FakeChatModel:
@@ -20,11 +33,61 @@ class FakeChatModel:
         self.error = error
         self.calls = []
 
-    def chat(self, messages):
+    def chat(self, messages, tools=()):
         self.calls.append(list(messages))
         if self.error:
             raise self.error
-        return self.reply
+        return ModelReply(self.reply)
+
+
+class ScriptedChatModel:
+    """Devuelve las respuestas programadas, en orden."""
+
+    def __init__(self, *replies):
+        self.replies = list(replies)
+        self.calls = []
+
+    def chat(self, messages, tools=()):
+        self.calls.append(list(messages))
+        return self.replies[len(self.calls) - 1]
+
+
+class ScriptedClient:
+    """Cliente de `ollama` doble: un mensaje o un error por llamada."""
+
+    def __init__(self, *steps):
+        self.steps = list(steps)
+        self.calls = []
+
+    def chat(self, **kwargs):
+        self.calls.append(kwargs)
+        step = self.steps[len(self.calls) - 1]
+        if isinstance(step, Exception):
+            raise step
+        return ollama.ChatResponse(message=step)
+
+
+def tool_message(name, arguments):
+    function = ollama.Message.ToolCall.Function(name=name, arguments=arguments)
+    return ollama.Message(
+        role="assistant",
+        content="",
+        tool_calls=[ollama.Message.ToolCall(function=function)],
+    )
+
+
+@pytest.fixture
+def database_path(tmp_path):
+    path = tmp_path / "mango.db"
+    initialize_database(path)
+    return path
+
+
+def tool_client(chat_model, database_path, **kwargs):
+    app = create_app(
+        chat_model=chat_model, database_path=database_path, **kwargs
+    )
+    return TestClient(app, raise_server_exceptions=False)
 
 
 class FailingClient:
@@ -68,7 +131,8 @@ def model():
 
 @pytest.fixture
 def client(model):
-    return TestClient(create_app(chat_model=model))
+    # Reloj fijo: el día del prompt no cambia a medianoche.
+    return TestClient(create_app(chat_model=model, today=lambda: MONDAY))
 
 
 def post(client, messages):
@@ -84,12 +148,17 @@ def test_chat_returns_model_reply(client):
     }
 
 
+def system_message():
+    weekday = weekday_for(MONDAY)
+    return ChatMessage("system", f"{SYSTEM_PROMPT} Hoy es {weekday}.")
+
+
 def test_chat_sends_history_in_order(client, model):
     post(client, [user("uno"), assistant("dos"), user("tres")])
 
     assert model.calls == [
         [
-            ChatMessage("system", SYSTEM_PROMPT),
+            system_message(),
             ChatMessage("user", "uno"),
             ChatMessage("assistant", "dos"),
             ChatMessage("user", "tres"),
@@ -102,7 +171,7 @@ def test_requests_do_not_share_history(client, model):
     post(client, [user("segunda")])
 
     assert model.calls[1] == [
-        ChatMessage("system", SYSTEM_PROMPT),
+        system_message(),
         ChatMessage("user", "segunda"),
     ]
 
@@ -138,6 +207,27 @@ def test_missing_model_returns_503_with_model_name(caplog):
     assert "modelo-configurado" in response.json()["detail"]
     assert SECRET_TEXT not in response.text
     assert SECRET_TEXT not in caplog.text
+
+
+def test_model_without_tools_returns_503_with_fixed_detail(caplog):
+    ollama_text = f"texto-de-ollama does not support tools {SECRET_TEXT}"
+    client = failing_ollama_client(
+        ollama.ResponseError(ollama_text, status_code=400)
+    )
+
+    with caplog.at_level(logging.DEBUG):
+        response = post(client, [user(SECRET_TEXT)])
+
+    assert response.status_code == 503
+    assert response.json() == {
+        "detail": (
+            "El modelo modelo-configurado no admite funciones. "
+            "Usa un modelo que las admita y vuelve a arrancar el servidor."
+        )
+    }
+    for text in ("texto-de-ollama", "does not support", SECRET_TEXT):
+        assert text not in response.text
+        assert text not in caplog.text
 
 
 def test_message_limit(client, model):
@@ -282,9 +372,9 @@ def test_unexpected_model_error_returns_500(caplog):
     assert SECRET_TEXT not in caplog.text
 
     # La excepción llega al servidor (que la registra) sin los mensajes.
-    with pytest.raises(ollama.ResponseError) as raised:
+    with pytest.raises(RuntimeError) as raised:
         post(TestClient(app), [user(SECRET_TEXT)])
-    assert SECRET_TEXT not in str(raised.value)
+    assert str(raised.value) == "Ollama respondió 500"
 
 
 @pytest.mark.parametrize(
@@ -331,3 +421,195 @@ def test_empty_model_reply_returns_500(caplog, content):
         post(TestClient(app), [user(SECRET_TEXT)])
     assert str(raised.value).strip()
     assert SECRET_TEXT not in str(raised.value)
+
+
+@pytest.mark.parametrize(
+    "call",
+    [
+        ToolCall("borrar-" + SECRET_TEXT, {}),
+        ToolCall(GET_ROUTINE_FOR_DAY, {"day": SECRET_TEXT}),
+        ToolCall(GET_CATALOG_EXERCISES, {"level": SECRET_TEXT}),
+        ToolCall(GET_CATALOG_EXERCISES, {"excluded_joints": [SECRET_TEXT]}),
+        ToolCall(GET_CATALOG_EXERCISES, {"excluded_joints": 0}),
+        ToolCall(GET_CATALOG_EXERCISES, {"excluded_joints": False}),
+        ToolCall(GET_CATALOG_EXERCISES, {"excluded_joints": {}}),
+    ],
+    ids=[
+        "funcion",
+        "dia",
+        "filtro",
+        "articulacion",
+        "articulaciones_cero",
+        "articulaciones_falso",
+        "articulaciones_objeto_vacio",
+    ],
+)
+def test_invalid_tool_call_still_returns_200(database_path, call):
+    model = ScriptedChatModel(ModelReply("", (call,)), ModelReply("final"))
+
+    response = post(tool_client(model, database_path), [user("hola")])
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "message": {"role": "assistant", "content": "final"}
+    }
+    result = model.calls[1][-1]
+    assert result.role == "tool"
+    assert set(json.loads(result.content)) == {"error"}
+    assert SECRET_TEXT not in result.content
+
+
+def test_tool_arguments_not_in_response_or_logs(database_path, caplog):
+    client = ScriptedClient(
+        tool_message(
+            GET_CATALOG_EXERCISES,
+            {"muscle_group": "cuadriceps", "excluded_joints": ["rodilla"]},
+        ),
+        ollama.Message(role="assistant", content="final"),
+    )
+    test_client = tool_client(OllamaChatModel("m", client), database_path)
+
+    with caplog.at_level(logging.DEBUG):
+        response = post(test_client, [user(SECRET_TEXT)])
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "message": {
+            "role": "assistant",
+            "content": f"final\n\n{PROFESSIONAL_NOTICE}",
+        }
+    }
+    assert GET_CATALOG_EXERCISES not in response.text
+    assert "excluded_joints" not in response.text
+    assert SECRET_TEXT not in caplog.text
+    assert "rodilla" not in caplog.text
+    assert "tools" in client.calls[0]
+    assert "tools" not in client.calls[1]
+
+
+def test_today_is_read_on_each_request(database_path):
+    days = iter([date(2026, 12, 14), date(2026, 12, 15)])
+    call = ModelReply("", (ToolCall(GET_ROUTINE_FOR_DAY, {"day": "hoy"}),))
+    model = ScriptedChatModel(call, ModelReply("uno"), call, ModelReply("dos"))
+    client = tool_client(model, database_path, today=lambda: next(days))
+
+    post(client, [user("hola")])
+    post(client, [user("hola")])
+
+    assert json.loads(model.calls[1][-1].content)["dia"] == "lunes"
+    assert json.loads(model.calls[3][-1].content)["dia"] == "martes"
+
+
+def test_routine_reaches_the_model_from_the_database(database_path):
+    connection = sqlite3.connect(database_path)
+    try:
+        create_routine(connection, weekday="lunes", name="Empuje")
+        connection.commit()
+    finally:
+        connection.close()
+    model = ScriptedChatModel(
+        ModelReply("", (ToolCall(GET_ROUTINE_FOR_DAY, {"day": "lunes"}),)),
+        ModelReply("final"),
+    )
+
+    response = post(tool_client(model, database_path), [user("hola")])
+
+    assert response.status_code == 200
+    assert json.loads(model.calls[1][-1].content) == {
+        "dia": "lunes",
+        "rutina": {"nombre": "Empuje", "ejercicios": []},
+    }
+
+
+@pytest.mark.parametrize(
+    "content",
+    [None, b"esto no es una base de datos" * 100],
+    ids=["ausente", "danado"],
+)
+def test_database_error_returns_500(tmp_path, caplog, content):
+    database_path = tmp_path / "mango.db"
+    if content is not None:
+        database_path.write_bytes(content)
+    call = ToolCall(GET_CATALOG_EXERCISES, {"excluded_joints": ["rodilla"]})
+    model = ScriptedChatModel(ModelReply("", (call,)), ModelReply("final"))
+
+    with caplog.at_level(logging.DEBUG):
+        response = post(tool_client(model, database_path), [user(SECRET_TEXT)])
+
+    assert response.status_code == 500
+    assert SECRET_TEXT not in response.text
+    assert SECRET_TEXT not in caplog.text
+    assert "rodilla" not in caplog.text
+    assert len(model.calls) == 1
+    assert database_path.exists() == (content is not None)
+
+    # La excepción llega al servidor sin la conversación ni la articulación.
+    again = ScriptedChatModel(ModelReply("", (call,)))
+    raising = TestClient(
+        create_app(chat_model=again, database_path=database_path)
+    )
+    with pytest.raises(sqlite3.DatabaseError) as raised:
+        post(raising, [user(SECRET_TEXT)])
+    assert SECRET_TEXT not in str(raised.value)
+    assert "rodilla" not in str(raised.value)
+
+
+@pytest.mark.parametrize(
+    "error",
+    [ConnectionError("sin conexión"), ollama.ResponseError("no", 404)],
+    ids=["parado", "sin_modelo"],
+)
+def test_ollama_error_on_second_call_returns_503(database_path, caplog, error):
+    client = ScriptedClient(
+        tool_message(GET_CATALOG_EXERCISES, {"excluded_joints": ["rodilla"]}),
+        error,
+    )
+    test_client = tool_client(OllamaChatModel("m", client), database_path)
+
+    with caplog.at_level(logging.DEBUG):
+        response = post(test_client, [user(SECRET_TEXT)])
+
+    assert response.status_code == 503
+    assert set(response.json()) == {"detail"}
+    assert SECRET_TEXT not in response.text
+    assert SECRET_TEXT not in caplog.text
+    assert "rodilla" not in caplog.text
+
+
+def test_ollama_500_in_a_tool_turn_keeps_its_text_out_of_logs(
+    database_path, caplog
+):
+    ollama_text = "salida-del-modelo-con-rodilla"
+
+    def failing_client(**kwargs):
+        client = ScriptedClient(
+            tool_message(
+                GET_CATALOG_EXERCISES, {"excluded_joints": ["rodilla"]}
+            ),
+            ollama.ResponseError(ollama_text, status_code=500),
+        )
+        app = create_app(
+            chat_model=OllamaChatModel("m", client),
+            database_path=database_path,
+        )
+        return TestClient(app, **kwargs), client
+
+    test_client, client = failing_client(raise_server_exceptions=False)
+    with caplog.at_level(logging.DEBUG):
+        response = post(test_client, [user(SECRET_TEXT)])
+
+    assert response.status_code == 500
+    assert len(client.calls) == 2
+    for text in (ollama_text, SECRET_TEXT, "rodilla"):
+        assert text not in response.text
+        assert text not in caplog.text
+
+    # La traza que registra el servidor, con sus excepciones encadenadas.
+    raising, _ = failing_client()
+    with pytest.raises(RuntimeError) as raised:
+        post(raising, [user(SECRET_TEXT)])
+    trace = "".join(traceback.format_exception(raised.value))
+    assert "Ollama respondió 500" in trace
+    assert "ResponseError" not in trace
+    for text in (ollama_text, SECRET_TEXT):
+        assert text not in trace

@@ -3,10 +3,23 @@ from dataclasses import is_dataclass
 from app.api.model.chat import ChatRequest, ChatResponse, MessageIn, MessageOut
 from app.database.data_model.exercise import Exercise
 from app.database.data_model.routine import Routine
+from app.database.model.sqlite_training_reader import SqliteTrainingReader
 from app.llm.model.ollama_chat import OllamaChatModel
-from app.services.data_model.chat_message import ChatMessage
+from app.services.data_model.chat_message import ChatMessage, ToolCall
+from app.services.data_model.model_reply import (
+    ModelReply,
+    ToolDefinition,
+    ToolResult,
+)
+from app.services.data_model.training import (
+    CatalogExerciseSummary,
+    CatalogFilters,
+    RoutineDetail,
+    RoutineExercise,
+)
 from app.services.model.chat_model import ChatModel
 from app.services.model.errors import ModelNotFoundError, ModelUnavailableError
+from app.services.model.training_reader import TrainingReader
 
 
 def test_dataclasses_and_other_classes_live_in_their_folders():
@@ -14,6 +27,14 @@ def test_dataclasses_and_other_classes_live_in_their_folders():
         Routine: "app.database.data_model",
         Exercise: "app.database.data_model",
         ChatMessage: "app.services.data_model",
+        ToolCall: "app.services.data_model",
+        ToolDefinition: "app.services.data_model",
+        ModelReply: "app.services.data_model",
+        ToolResult: "app.services.data_model",
+        RoutineExercise: "app.services.data_model",
+        RoutineDetail: "app.services.data_model",
+        CatalogExerciseSummary: "app.services.data_model",
+        CatalogFilters: "app.services.data_model",
     }
     other_classes = {
         MessageIn: "app.api.model",
@@ -24,6 +45,8 @@ def test_dataclasses_and_other_classes_live_in_their_folders():
         ModelUnavailableError: "app.services.model",
         ModelNotFoundError: "app.services.model",
         OllamaChatModel: "app.llm.model",
+        TrainingReader: "app.services.model",
+        SqliteTrainingReader: "app.database.model",
     }
 
     for cls, package in dataclasses.items():

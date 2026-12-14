@@ -1,10 +1,16 @@
 import sqlite3
+from datetime import date
 
 import pytest
 from fastapi.testclient import TestClient
 
 from app import application
-from app.database.sqlite.initialize import LATEST_VERSION, SCHEMAS_FOLDER
+from app.database.model.sqlite_training_reader import SqliteTrainingReader
+from app.database.sqlite.initialize import (
+    LATEST_VERSION,
+    SCHEMAS_FOLDER,
+    initialize_database,
+)
 
 
 @pytest.mark.parametrize(
@@ -154,3 +160,25 @@ def test_startup_fails_on_unknown_database(tmp_path):
     with pytest.raises(sqlite3.DatabaseError):
         with TestClient(app):
             pass
+
+
+def test_create_app_wires_reader_and_clock(tmp_path):
+    database_path = tmp_path / "mango.db"
+
+    def clock():
+        return date(2026, 12, 14)
+
+    app = application.create_app(
+        chat_model=object(), database_path=database_path, today=clock
+    )
+    default = application.create_app(chat_model=object())
+
+    assert app.state.today is clock
+    assert default.state.today == date.today
+    reader = app.state.training_reader
+    assert isinstance(reader, SqliteTrainingReader)
+    # Lee de la ruta recibida.
+    with pytest.raises(sqlite3.OperationalError):
+        reader.get_routine_for_weekday("lunes")
+    initialize_database(database_path)
+    assert reader.get_routine_for_weekday("lunes") is None

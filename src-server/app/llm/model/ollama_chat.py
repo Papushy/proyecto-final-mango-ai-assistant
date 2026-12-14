@@ -47,7 +47,9 @@ class OllamaChatModel(ChatModel):
         except ollama.ResponseError as exc:
             if exc.status_code == 404:
                 raise ModelNotFoundError(self.model) from exc
-            raise
+            # El texto de Ollama puede llevar la salida del modelo: ni se copia
+            # ni se encadena, para que no llegue al registro.
+            raise RuntimeError(f"Ollama respondió {exc.status_code}") from None
         tool_calls = tuple(
             ToolCall(call.function.name, call.function.arguments)
             for call in response.message.tool_calls or ()

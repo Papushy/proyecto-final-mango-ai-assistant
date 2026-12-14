@@ -101,15 +101,22 @@ def test_404_becomes_model_not_found():
     assert raised.value.__cause__ is error
 
 
-@pytest.mark.parametrize(
-    "error",
-    [ollama.ResponseError("fallo", status_code=500), RuntimeError("fallo")],
-)
-def test_other_response_errors_propagate(error):
-    with pytest.raises(type(error)) as raised:
+def test_other_errors_propagate():
+    error = RuntimeError("fallo")
+
+    with pytest.raises(RuntimeError) as raised:
         OllamaChatModel("un-modelo", FakeClient(error=error)).chat(MESSAGES)
 
     assert raised.value is error
+
+
+def test_other_response_errors_keep_only_the_status_code():
+    error = ollama.ResponseError("fallo", status_code=500)
+
+    with pytest.raises(RuntimeError) as raised:
+        OllamaChatModel("un-modelo", FakeClient(error=error)).chat(MESSAGES)
+
+    assert str(raised.value) == "Ollama respondió 500"
 
 
 @pytest.mark.parametrize(

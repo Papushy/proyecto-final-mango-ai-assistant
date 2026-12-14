@@ -1,11 +1,16 @@
 import json
-from collections.abc import Mapping
+import unicodedata
+from collections.abc import Mapping, Sequence
 from datetime import date
+from itertools import zip_longest
 from typing import Any
 
 from app.services.data_model.chat_message import ToolCall
 from app.services.data_model.model_reply import ToolDefinition, ToolResult
-from app.services.data_model.training import CatalogFilters
+from app.services.data_model.training import (
+    CatalogExerciseSummary,
+    CatalogFilters,
+)
 from app.services.model.training_reader import TrainingReader
 
 # En el orden de date.weekday().
@@ -98,6 +103,8 @@ def _call_routine_for_day(
     reader: TrainingReader, arguments: Mapping[str, Any], today: date
 ) -> ToolResult:
     day = arguments.get("day")
+    if isinstance(day, str):
+        day = _normalize_value(day)
     allowed = (TODAY, *WEEKDAYS)
     if day not in allowed:
         return _error_result(
@@ -130,7 +137,7 @@ def _call_catalog_exercises(
         value = arguments.get(filter_name)
         if value is not None and not isinstance(value, str):
             return _error_result(f"{filter_name} debe ser una cadena")
-        filters[filter_name] = value or None
+        filters[filter_name] = _normalize_value(value or "") or None
 
     joints = arguments.get("excluded_joints")
     # Solo null y la cadena vacía equivalen a no evitar nada, no 0 ni False.
@@ -142,7 +149,7 @@ def _call_catalog_exercises(
         isinstance(joint, str) for joint in joints
     ):
         return _error_result("excluded_joints debe ser una lista de cadenas")
-    excluded_joints = tuple(joint for joint in joints if joint)
+    excluded_joints = tuple(_normalize_value(joint) for joint in joints if joint)
 
     try:
         exercises = reader.get_catalog_exercises(
@@ -161,11 +168,27 @@ def _call_catalog_exercises(
                     "nivel": exercise.level,
                     "articulaciones": list(exercise.joints),
                 }
-                for exercise in exercises[:MAX_CATALOG_RESULTS]
+                for exercise in _mix_muscle_groups(exercises)[:MAX_CATALOG_RESULTS]
             ],
         },
         avoids_joints=bool(excluded_joints),
     )
+
+
+def _normalize_value(value: str) -> str:
+    # El vocabulario va en minúsculas y sin tildes; la ñ pasa a n (muneca).
+    decomposed = unicodedata.normalize("NFD", value.lower())
+    return "".join(c for c in decomposed if not unicodedata.combining(c))
+
+
+def _mix_muscle_groups(
+    exercises: Sequence[CatalogExerciseSummary],
+) -> list[CatalogExerciseSummary]:
+    # El catálogo viene ordenado por grupo: cortarlo tal cual dejaría grupos fuera.
+    by_group: dict[str, list[CatalogExerciseSummary]] = {}
+    for exercise in exercises:
+        by_group.setdefault(exercise.primary_muscle_group, []).append(exercise)
+    return [e for row in zip_longest(*by_group.values()) for e in row if e]
 
 
 def _to_result(

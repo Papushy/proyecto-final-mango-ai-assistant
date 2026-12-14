@@ -1,7 +1,7 @@
 from collections.abc import Sequence
 from datetime import date
 
-from app.services.chat_tools import build_tools, call_tool
+from app.services.chat_tools import build_tools, call_tool, weekday_for
 from app.services.data_model.chat_message import ChatMessage
 from app.services.model.chat_model import ChatModel
 from app.services.model.training_reader import TrainingReader
@@ -43,7 +43,8 @@ def reply_to_chat(
     today: date,
 ) -> ChatMessage:
     tools = build_tools(training_reader.get_catalog_filters())
-    conversation = [ChatMessage("system", SYSTEM_PROMPT), *messages]
+    system_prompt = f"{SYSTEM_PROMPT} Hoy es {weekday_for(today)}."
+    conversation = [ChatMessage("system", system_prompt), *messages]
     first = chat_model.chat(conversation, tools)
     if not first.tool_calls:
         return ChatMessage("assistant", first.content)
@@ -65,6 +66,8 @@ def reply_to_chat(
     content = final.content
     if not content.strip():
         raise RuntimeError("El modelo devolvió una respuesta sin contenido")
-    if any(result.avoids_joints for result in results):
+    # El modelo puede copiar el aviso de una respuesta anterior del historial.
+    avoided = any(result.avoids_joints for result in results)
+    if avoided and PROFESSIONAL_NOTICE not in content:
         content = f"{content}\n\n{PROFESSIONAL_NOTICE}"
     return ChatMessage("assistant", content)

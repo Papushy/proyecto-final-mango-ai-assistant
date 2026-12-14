@@ -67,7 +67,8 @@ def test_reply_puts_system_prompt_before_history(reader):
     reply = reply_to_chat(model, reader, history, TODAY)
 
     assert SYSTEM_PROMPT.strip()
-    assert model.calls == [[ChatMessage("system", SYSTEM_PROMPT), *history]]
+    system = ChatMessage("system", f"{SYSTEM_PROMPT} Hoy es lunes.")
+    assert model.calls == [[system, *history]]
     assert reply == ChatMessage("assistant", "respuesta")
 
 
@@ -186,3 +187,16 @@ def test_empty_final_reply_raises(reader, content):
 
     assert "rodilla" not in str(raised.value)
     assert len(model.calls) == 2
+
+
+def test_notice_copied_by_the_model_is_not_duplicated(reader):
+    content = f"final\n\n{PROFESSIONAL_NOTICE}"
+    model = FakeChatModel(
+        ModelReply("", (catalog_call(excluded_joints=["rodilla"]),)),
+        ModelReply(content),
+    )
+
+    reply = ask(model, reader)
+
+    assert reply.content == content
+    assert reply.content.count(PROFESSIONAL_NOTICE) == 1

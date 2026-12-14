@@ -1,6 +1,7 @@
 import json
 import logging
 import sqlite3
+import traceback
 from datetime import date
 
 import httpx
@@ -14,7 +15,11 @@ from app.database.dao.routines import create_routine
 from app.database.sqlite.initialize import initialize_database
 from app.llm.model.ollama_chat import OllamaChatModel
 from app.services.chat import PROFESSIONAL_NOTICE, SYSTEM_PROMPT
-from app.services.chat_tools import GET_CATALOG_EXERCISES, GET_ROUTINE_FOR_DAY
+from app.services.chat_tools import (
+    GET_CATALOG_EXERCISES,
+    GET_ROUTINE_FOR_DAY,
+    weekday_for,
+)
 from app.services.data_model.chat_message import ChatMessage, ToolCall
 from app.services.data_model.model_reply import ModelReply
 
@@ -141,12 +146,17 @@ def test_chat_returns_model_reply(client):
     }
 
 
+def system_message():
+    weekday = weekday_for(date.today())
+    return ChatMessage("system", f"{SYSTEM_PROMPT} Hoy es {weekday}.")
+
+
 def test_chat_sends_history_in_order(client, model):
     post(client, [user("uno"), assistant("dos"), user("tres")])
 
     assert model.calls == [
         [
-            ChatMessage("system", SYSTEM_PROMPT),
+            system_message(),
             ChatMessage("user", "uno"),
             ChatMessage("assistant", "dos"),
             ChatMessage("user", "tres"),
@@ -159,7 +169,7 @@ def test_requests_do_not_share_history(client, model):
     post(client, [user("segunda")])
 
     assert model.calls[1] == [
-        ChatMessage("system", SYSTEM_PROMPT),
+        system_message(),
         ChatMessage("user", "segunda"),
     ]
 
@@ -339,9 +349,9 @@ def test_unexpected_model_error_returns_500(caplog):
     assert SECRET_TEXT not in caplog.text
 
     # La excepción llega al servidor (que la registra) sin los mensajes.
-    with pytest.raises(ollama.ResponseError) as raised:
+    with pytest.raises(RuntimeError) as raised:
         post(TestClient(app), [user(SECRET_TEXT)])
-    assert SECRET_TEXT not in str(raised.value)
+    assert str(raised.value) == "Ollama respondió 500"
 
 
 @pytest.mark.parametrize(
@@ -541,3 +551,42 @@ def test_ollama_error_on_second_call_returns_503(database_path, caplog, error):
     assert SECRET_TEXT not in response.text
     assert SECRET_TEXT not in caplog.text
     assert "rodilla" not in caplog.text
+
+
+def test_ollama_500_in_a_tool_turn_keeps_its_text_out_of_logs(
+    database_path, caplog
+):
+    ollama_text = "salida-del-modelo-con-rodilla"
+
+    def failing_client(**kwargs):
+        client = ScriptedClient(
+            tool_message(
+                GET_CATALOG_EXERCISES, {"excluded_joints": ["rodilla"]}
+            ),
+            ollama.ResponseError(ollama_text, status_code=500),
+        )
+        app = create_app(
+            chat_model=OllamaChatModel("m", client),
+            database_path=database_path,
+        )
+        return TestClient(app, **kwargs), client
+
+    test_client, client = failing_client(raise_server_exceptions=False)
+    with caplog.at_level(logging.DEBUG):
+        response = post(test_client, [user(SECRET_TEXT)])
+
+    assert response.status_code == 500
+    assert len(client.calls) == 2
+    for text in (ollama_text, SECRET_TEXT, "rodilla"):
+        assert text not in response.text
+        assert text not in caplog.text
+
+    # La traza que registra el servidor, con sus excepciones encadenadas.
+    raising, _ = failing_client()
+    with pytest.raises(RuntimeError) as raised:
+        post(raising, [user(SECRET_TEXT)])
+    trace = "".join(traceback.format_exception(raised.value))
+    assert "Ollama respondió 500" in trace
+    assert "ResponseError" not in trace
+    for text in (ollama_text, SECRET_TEXT):
+        assert text not in trace

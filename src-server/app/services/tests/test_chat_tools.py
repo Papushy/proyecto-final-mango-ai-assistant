@@ -5,6 +5,8 @@ from pathlib import Path
 
 import pytest
 
+from app.database.model.sqlite_training_reader import SqliteTrainingReader
+from app.database.sqlite.initialize import initialize_database
 from app.services.chat_tools import (
     GET_CATALOG_EXERCISES,
     GET_ROUTINE_FOR_DAY,
@@ -297,3 +299,92 @@ def test_services_do_not_import_infrastructure():
                 assert not any(
                     name == f or name.startswith(f"{f}.") for f in forbidden
                 ), (path, name)
+
+
+def test_catalog_mixes_muscle_groups_before_the_cap():
+    groups = ["espalda"] * 12 + ["gemelos"] * 2 + ["pecho"]
+    exercises = [
+        CatalogExerciseSummary(f"e{i}", group, "barra", "principiante", ())
+        for i, group in enumerate(groups)
+    ]
+
+    payload, _ = run(
+        FakeReader(exercises=exercises), GET_CATALOG_EXERCISES, {}
+    )
+
+    assert payload["total"] == 15
+    # Uno por grupo en cada vuelta; dentro del grupo, el orden del catálogo.
+    assert [e["nombre"] for e in payload["ejercicios"]] == (
+        ["e0", "e12", "e14", "e1", "e13", "e2", "e3", "e4", "e5", "e6"]
+    )
+
+
+@pytest.mark.parametrize(
+    "day", ["miércoles", "Miércoles", "MIÉRCOLES", "mie\u0301rcoles"]
+)
+def test_day_is_normalized(day):
+    reader = FakeReader()
+
+    payload, _ = run(reader, GET_ROUTINE_FOR_DAY, {"day": day})
+
+    assert reader.routine_queries == ["miercoles"]
+    assert payload == {"dia": "miercoles", "rutina": None}
+
+
+def test_filters_and_joints_are_normalized(tmp_path):
+    database_path = tmp_path / "mango.db"
+    initialize_database(database_path)
+    reader = SqliteTrainingReader(database_path)
+
+    def query(**arguments):
+        return run(reader, GET_CATALOG_EXERCISES, arguments)
+
+    written = query(
+        muscle_group="Cuádriceps",
+        equipment="Máquina",
+        level="Principiante",
+        excluded_joints=["Muñeca", "RODILLA"],
+    )
+    expected = query(
+        muscle_group="cuadriceps",
+        equipment="maquina",
+        level="principiante",
+        excluded_joints=["muneca", "rodilla"],
+    )
+
+    assert "error" not in written[0]
+    assert written == expected
+    assert written[1]
+    assert query(excluded_joints="muñeca") == query(excluded_joints=["muneca"])
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    [{}, {"excluded_joints": ["rodilla"]}],
+    ids=["amplio", "sin_rodilla"],
+)
+def test_capped_catalog_reaches_every_muscle_group(tmp_path, arguments):
+    database_path = tmp_path / "mango.db"
+    initialize_database(database_path)
+    reader = SqliteTrainingReader(database_path)
+    matches = reader.get_catalog_exercises(
+        muscle_group=None,
+        equipment=None,
+        level=None,
+        excluded_joints=tuple(arguments.get("excluded_joints", ())),
+    )
+    groups = {e.primary_muscle_group for e in matches}
+
+    payload, _ = run(reader, GET_CATALOG_EXERCISES, arguments)
+
+    shown = payload["ejercicios"]
+    assert payload["total"] == len(matches) > MAX_CATALOG_RESULTS
+    assert len(shown) == MAX_CATALOG_RESULTS
+    assert len({e["grupo_principal"] for e in shown}) == min(
+        MAX_CATALOG_RESULTS, len(groups)
+    )
+    assert len({e["nombre"] for e in shown}) == len(shown)
+    for exercise in shown:
+        assert not set(exercise["articulaciones"]) & set(
+            arguments.get("excluded_joints", ())
+        )

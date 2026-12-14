@@ -1,6 +1,11 @@
 import sqlite3
 from collections.abc import Collection
-from dataclasses import dataclass
+from pathlib import Path
+
+from app.database.data_model.catalog_exercise import (
+    CatalogExercise,
+    _to_catalog_exercise,
+)
 
 # Mismos valores que los CHECK de las tablas del catálogo.
 MUSCLE_GROUPS = (
@@ -31,16 +36,23 @@ LEVELS = ("principiante", "intermedio", "avanzado")
 JOINTS = ("hombro", "codo", "muneca", "columna", "cadera", "rodilla", "tobillo")
 
 
-@dataclass(frozen=True)
-class CatalogExercise:
-    id: int
-    name: str
-    primary_muscle_group: str
-    secondary_muscle_groups: tuple[str, ...]
-    equipment: str
-    level: str
-    instructions: str
-    joints: tuple[str, ...]
+_QUERY_DIR = Path(__file__).resolve().parent.parent / "sqlite" / "query"
+
+
+def _read(folder: str, file_name: str) -> str:
+    return (_QUERY_DIR / folder / file_name).read_text(encoding="utf-8").strip()
+
+
+_SELECT_CATALOG_EXERCISES = _read(
+    "catalogo_ejercicios", "select_catalog_exercises.sql"
+)
+_SELECT_SECONDARY_GROUPS = _read(
+    "catalogo_grupos_secundarios", "select_secondary_groups.sql"
+)
+_SELECT_JOINTS = _read("catalogo_articulaciones", "select_joints.sql")
+_SELECT_EXERCISE_IDS_BY_JOINTS = _read(
+    "catalogo_articulaciones", "select_exercise_ids_by_joints.sql"
+)
 
 
 def _query(
@@ -98,39 +110,21 @@ def get_catalog_exercises(
         _check_value("excluded_joints", joint, JOINTS)
     if joints_to_avoid:
         placeholders = ", ".join("?" * len(joints_to_avoid))
-        conditions.append(
-            "id NOT IN (SELECT ejercicio_id FROM catalogo_articulaciones "
-            f"WHERE articulacion IN ({placeholders}))"
-        )
+        subquery = _SELECT_EXERCISE_IDS_BY_JOINTS.format(placeholders=placeholders)
+        conditions.append(f"id NOT IN ({subquery})")
         params.extend(joints_to_avoid)
 
     where = " WHERE " + " AND ".join(conditions) if conditions else ""
     rows = _query(
         connection,
-        "SELECT id, nombre, grupo_principal, material, nivel, instrucciones "
-        f"FROM catalogo_ejercicios{where} ORDER BY id",
+        _SELECT_CATALOG_EXERCISES.format(where=where),
         tuple(params),
     ).fetchall()
-    secondary_groups = _values_by_exercise(
-        connection,
-        "SELECT ejercicio_id, grupo FROM catalogo_grupos_secundarios "
-        "ORDER BY ejercicio_id, grupo",
-    )
-    joints = _values_by_exercise(
-        connection,
-        "SELECT ejercicio_id, articulacion FROM catalogo_articulaciones "
-        "ORDER BY ejercicio_id, articulacion",
-    )
+    secondary_groups = _values_by_exercise(connection, _SELECT_SECONDARY_GROUPS)
+    joints = _values_by_exercise(connection, _SELECT_JOINTS)
     return [
-        CatalogExercise(
-            id=row[0],
-            name=row[1],
-            primary_muscle_group=row[2],
-            secondary_muscle_groups=secondary_groups.get(row[0], ()),
-            equipment=row[3],
-            level=row[4],
-            instructions=row[5],
-            joints=joints.get(row[0], ()),
+        _to_catalog_exercise(
+            row, secondary_groups.get(row[0], ()), joints.get(row[0], ())
         )
         for row in rows
     ]

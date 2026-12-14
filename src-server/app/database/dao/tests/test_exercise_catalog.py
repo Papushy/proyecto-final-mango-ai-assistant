@@ -2,15 +2,15 @@ import sqlite3
 
 import pytest
 
-from app.database.create_database.initialize import initialize_database
-from app.database.exercise_catalog import (
+from app.database.dao.exercise_catalog import (
     EQUIPMENT,
     JOINTS,
     LEVELS,
     MUSCLE_GROUPS,
-    CatalogExercise,
     get_catalog_exercises,
 )
+from app.database.data_model.catalog_exercise import CatalogExercise
+from app.database.sqlite.initialize import initialize_database
 
 
 @pytest.fixture

@@ -9,7 +9,7 @@ Reglamento (UE) 2024/1689, CELEX 32024R1689. Fecha: 2026-12-11.
 - **Rol de la persona responsable:** proveedor y responsable del despliegue a la vez: construye el sistema y lo usa.
 - **Modelo:** `qwen3.5:9b` en Ollama, con 9.0B parámetros, cuantización Q4_K_M y licencia Apache 2.0. Es el modelo por defecto; `MANGO_OLLAMA_MODEL` lo cambia por otro.
 
-Fuente: docs/CONSTITUTION.md, secciones «Objetivo» y «Alcance»; entrevista (2026-12-11); src-server/main.py; `ollama show qwen3.5:9b`
+Fuente: docs/CONSTITUTION.md, secciones «Objetivo» y «Alcance»; entrevista (2026-12-11); src-server/app/application.py; `ollama show qwen3.5:9b`
 
 > **Hueco:** Falta la versión del modelo: `ollama show` solo da la etiqueta `qwen3.5:9b`.
 

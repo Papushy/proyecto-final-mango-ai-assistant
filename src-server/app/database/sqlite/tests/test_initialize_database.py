@@ -1,3 +1,4 @@
+import importlib
 import os
 import shutil
 import sqlite3
@@ -6,8 +7,8 @@ from pathlib import Path
 
 import pytest
 
-from app.database.create_database import initialize
-from app.database.create_database.initialize import (
+from app.database.sqlite import initialize
+from app.database.sqlite.initialize import (
     LATEST_VERSION,
     SCHEMAS_FOLDER,
     initialize_database,
@@ -65,8 +66,8 @@ def test_upgrades_legacy_database_keeping_routines(tmp_path):
     connection = sqlite3.connect(path)
     try:
         connection.executescript(
-            (SCHEMAS_FOLDER / "001_create_routines.sql").read_text(encoding="utf-8")
-            + (SCHEMAS_FOLDER / "002_create_exercises.sql").read_text(encoding="utf-8")
+            (SCHEMAS_FOLDER / "rutinas/001_create_routines.sql").read_text(encoding="utf-8")
+            + (SCHEMAS_FOLDER / "ejercicios/002_create_exercises.sql").read_text(encoding="utf-8")
             + """
             INSERT INTO rutinas (id, dia, nombre) VALUES (1, 'lunes', 'Pecho');
             INSERT INTO ejercicios (id, rutina_id, nombre, series, repeticiones, orden)
@@ -117,7 +118,7 @@ def test_empty_database_receives_all_schemas(tmp_path):
 def test_failed_upgrade_leaves_database_unchanged(tmp_path, monkeypatch):
     schemas = tmp_path / "schemas"
     shutil.copytree(SCHEMAS_FOLDER, schemas)
-    (schemas / "004_load_exercise_catalog.sql").write_text(
+    (schemas / "catalogo_ejercicios/004_load_exercise_catalog.sql").write_text(
         "INSERT INTO tabla_inexistente VALUES (1);",
         encoding="utf-8",
     )
@@ -126,8 +127,8 @@ def test_failed_upgrade_leaves_database_unchanged(tmp_path, monkeypatch):
     connection = sqlite3.connect(path)
     try:
         connection.executescript(
-            (schemas / "001_create_routines.sql").read_text(encoding="utf-8")
-            + (schemas / "002_create_exercises.sql").read_text(encoding="utf-8")
+            (schemas / "rutinas/001_create_routines.sql").read_text(encoding="utf-8")
+            + (schemas / "ejercicios/002_create_exercises.sql").read_text(encoding="utf-8")
         )
         connection.commit()
     finally:
@@ -178,9 +179,17 @@ def test_rejects_unknown_unversioned_database(tmp_path):
     assert path.read_bytes() == before
 
 
+def test_create_database_is_not_importable():
+    root = Path(__file__).resolve().parents[5]
+    folder = root / "src-server" / "app" / "database" / "create_database"
+    assert not folder.exists()
+    with pytest.raises(ImportError):
+        importlib.import_module("app.database.create_database")
+
+
 def test_git_ignores_mango_db():
     root = Path(__file__).resolve().parents[5]
-    folder = "src-server/app/database/create_database/data"
+    folder = "src-server/app/database/data"
     for name in ("mango.db", "mango.db-journal", "mango.db-wal", "mango.db-shm"):
         result = subprocess.run(
             ["git", "check-ignore", "-q", f"{folder}/{name}"],
@@ -197,8 +206,10 @@ def test_creates_folder_if_missing(tmp_path):
 
 def test_failure_leaves_no_file(tmp_path, monkeypatch):
     schemas = tmp_path / "schemas"
-    schemas.mkdir()
-    (schemas / "001_create_routines.sql").write_text("CREATE TABLE ???;", encoding="utf-8")
+    (schemas / "rutinas").mkdir(parents=True)
+    (schemas / "rutinas" / "001_create_routines.sql").write_text(
+        "CREATE TABLE ???;", encoding="utf-8"
+    )
     monkeypatch.setattr(initialize, "SCHEMAS_FOLDER", schemas)
     path = tmp_path / "mango.db"
     with pytest.raises(sqlite3.Error):

@@ -6,9 +6,10 @@ import pytest
 from fastapi.testclient import TestClient
 from starlette import testclient as starlette_testclient
 
-from app.llm.ollama_chat import OllamaChatModel
-from app.services.chat import SYSTEM_PROMPT, ChatMessage
-from main import create_app
+from app.application import create_app
+from app.llm.model.ollama_chat import OllamaChatModel
+from app.services.chat import SYSTEM_PROMPT
+from app.services.data_model.chat_message import ChatMessage
 
 SECRET_TEXT = "me-duele-la-rodilla-izquierda"
 

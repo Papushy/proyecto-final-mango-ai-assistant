@@ -7,13 +7,13 @@ Fecha: 2026-12-11.
 
 | Activo | Dónde está | Por qué importa |
 | --- | --- | --- |
-| Rutinas de entrenamiento | Base de datos SQLite en el ordenador del usuario, en `src-server/app/database/create_database/data/mango.db`, fuera del repositorio | Son los únicos datos personales que se guardan |
+| Rutinas de entrenamiento | Base de datos SQLite en el ordenador del usuario, en `src-server/app/database/data/mango.db`, fuera del repositorio | Son los únicos datos personales que se guardan |
 | Conversación con el agente | Memoria del servidor y del modelo durante la conversación; Ollama puede conservar el contexto en memoria hasta 30 minutos después de la última respuesta | Puede contener datos de salud |
 | Modelo local y su configuración | Ollama en el ordenador del usuario | De él dependen las respuestas y las funciones que ejecuta |
 | Acceso remoto | Tailscale entre el móvil y el ordenador | Es la vía para llegar al servidor desde fuera de casa |
 | Fichero .env | Raíz del proyecto, en el ordenador del usuario | Lleva el token del forge |
 
-Fuente: docs/CONSTITUTION.md, secciones «Alcance» y «Principios»; entrevista (2026-12-11); src-server/app/database/create_database/initialize.py y .gitignore; el plazo de 30 minutos en memoria, src-server/app/llm/ollama_chat.py
+Fuente: docs/CONSTITUTION.md, secciones «Alcance» y «Principios»; entrevista (2026-12-11); src-server/app/database/sqlite/initialize.py y .gitignore; el plazo de 30 minutos en memoria, src-server/app/llm/model/ollama_chat.py
 
 ## Actores
 
@@ -38,7 +38,7 @@ Fuente: entrevista (2026-12-11)
 | T-05 | Robo o pérdida del móvil | Rutinas y conversación | Sin mitigación decidida |
 | T-06 | Pérdida de las rutinas | Rutinas | Sin mitigación decidida |
 
-Fuente: docs/CONSTITUTION.md, sección «Principios»; entrevista (2026-12-11); src-server/app/api/chat.py y src-server/main.py
+Fuente: docs/CONSTITUTION.md, sección «Principios»; entrevista (2026-12-11); src-server/app/api/chat.py y src-server/app/application.py
 
 > **Hueco:** T-05 y T-06 no tienen mitigación. T-02 está implementada solo en la parte del servidor, y T-01, T-03 y T-04 siguen sin implementar: del sistema existen la base de datos y `POST /chat` del servidor, y el agente, la app y la conexión remota aún no existen.
 

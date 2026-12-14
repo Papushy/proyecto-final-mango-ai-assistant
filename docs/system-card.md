@@ -25,7 +25,7 @@ El sistema usa un modelo de lenguaje de terceros ejecutado en local con Ollama. 
 
 El modelo por defecto es `qwen3.5:9b` en Ollama, con 9.0B parámetros, cuantización Q4_K_M y licencia Apache 2.0. La variable de entorno `MANGO_OLLAMA_MODEL` lo cambia por otro modelo descargado en Ollama. Un modelo de nube reenviaría la conversación a ollama.com, así que el servidor no arranca si el nombre del modelo acaba en `:cloud` o en `-cloud`. Arrancar Ollama con `OLLAMA_NO_CLOUD=1` desactiva sus funciones de nube y cubre los modelos de nube con otro nombre.
 
-Fuente: docs/CONSTITUTION.md, sección «Alcance»; entrevista (2026-12-11); src-server/main.py; `ollama show qwen3.5:9b`; documentación de Ollama (FAQ, «How do I disable Ollama's cloud features?»)
+Fuente: docs/CONSTITUTION.md, sección «Alcance»; entrevista (2026-12-11); src-server/app/application.py; `ollama show qwen3.5:9b`; documentación de Ollama (FAQ, «How do I disable Ollama's cloud features?»)
 
 > **Hueco:** Faltan la versión y el proveedor del modelo por defecto: `ollama show` solo da la etiqueta `qwen3.5:9b`.
 
@@ -49,7 +49,7 @@ Fuente: docs/CONSTITUTION.md, sección «Principios»
 
 Consulta la clasificación en [ai-act.md](ai-act.md), la evaluación de impacto en [dpia.md](dpia.md) y el análisis de amenazas en [security.md](security.md).
 
-Fuente: docs/CONSTITUTION.md, sección «Principios»; entrevista (2026-12-11); medición de `POST /chat` en este equipo con una conversación de prueba fija, antes y después de desactivar el razonamiento; medición de `POST /chat` en este equipo con preguntas fijas, tres con el prompt que no pedía brevedad ni trataba el dolor y cuatro con el actual; src-server/app/llm/ollama_chat.py; src-server/app/services/chat.py
+Fuente: docs/CONSTITUTION.md, sección «Principios»; entrevista (2026-12-11); medición de `POST /chat` en este equipo con una conversación de prueba fija, antes y después de desactivar el razonamiento; medición de `POST /chat` en este equipo con preguntas fijas, tres con el prompt que no pedía brevedad ni trataba el dolor y cuatro con el actual; src-server/app/llm/model/ollama_chat.py; src-server/app/services/chat.py
 
 > **Hueco:** Faltan por documentar los errores conocidos del modelo elegido.
 

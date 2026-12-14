@@ -28,11 +28,11 @@ python -m venv .venv
 
 En Linux y macOS, el intérprete del entorno es `.venv/bin/python`.
 
-La base de datos es el fichero `src-server/app/database/create_database/data/mango.db`, que no se sube al repositorio. El servidor crea o actualiza la base al arrancar, antes de atender peticiones, llamando a `initialize_database` de `app/database/create_database/initialize.py` desde el ciclo de vida de FastAPI. Crear la app sin arrancarla no crea el fichero. La versión del esquema va en la propia base (`PRAGMA user_version`). Una base existente recibe los esquemas SQL pendientes en `create_database/queries/` sin perder rutinas ni ejercicios; una base al día no se modifica.
+La base de datos es el fichero `src-server/app/database/data/mango.db`, que no se sube al repositorio. El servidor crea o actualiza la base al arrancar, antes de atender peticiones, llamando a `initialize_database` de `app/database/sqlite/initialize.py` desde el ciclo de vida de FastAPI. Crear la app sin arrancarla no crea el fichero. La versión del esquema va en la propia base (`PRAGMA user_version`). Una base existente recibe los esquemas SQL pendientes en `app/database/sqlite/query/` sin perder rutinas ni ejercicios; una base al día no se modifica. Dónde va cada archivo lo fija [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
-Los módulos `app/database/routines.py` y `app/database/exercises.py` guardan, editan, eliminan y consultan rutinas y ejercicios. Cada función recibe como primer parámetro una conexión SQLite abierta y no confirma la transacción: la confirma quien la llama. Eliminar una rutina elimina también sus ejercicios. `get_routine_by_name` devuelve una lista con todas las rutinas de ese nombre, vacía si no hay ninguna.
+Los módulos `app/database/dao/routines.py` y `app/database/dao/exercises.py` guardan, editan, eliminan y consultan rutinas y ejercicios. Cada función recibe como primer parámetro una conexión SQLite abierta y no confirma la transacción: la confirma quien la llama. Eliminar una rutina elimina también sus ejercicios. `get_routine_by_name` devuelve una lista con todas las rutinas de ese nombre, vacía si no hay ninguna.
 
-`app/database/exercise_catalog.py` consulta el catálogo de ejercicios (solo lectura). Admite filtros opcionales por grupo muscular principal, material y nivel, y por articulaciones a evitar. Expone el vocabulario admitido en constantes. Si un filtro lleva un valor desconocido, lanza un error que nombra el filtro y no repite el valor recibido. Nada en el servidor llama a esta consulta todavía.
+`app/database/dao/exercise_catalog.py` consulta el catálogo de ejercicios (solo lectura). Admite filtros opcionales por grupo muscular principal, material y nivel, y por articulaciones a evitar. Expone el vocabulario admitido en constantes. Si un filtro lleva un valor desconocido, lanza un error que nombra el filtro y no repite el valor recibido. Nada en el servidor llama a esta consulta todavía.
 
 Para conversar con el modelo, descarga con Ollama el modelo por defecto, `qwen3.5:9b`, y arranca el servidor desde `src-server/` con Ollama en marcha:
 
@@ -87,7 +87,7 @@ Con un modelo de nube, Ollama reenviaría la conversación a ollama.com y saldr�
 ## Documentación
 
 - [`docs/CONSTITUTION.md`](docs/CONSTITUTION.md): objetivo, alcance, principios y datos personales.
-- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md): mapa de capas y dónde va cada archivo.
+- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md): mapa de capas, árbol de `src-server/app/` y criterios de ubicación de cada archivo.
 - [`docs/CONTRIBUTING.md`](docs/CONTRIBUTING.md): cómo proponer cambios.
 - [`AGENTS.md`](AGENTS.md): reglas para agentes de IA.
 

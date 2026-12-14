@@ -1,6 +1,6 @@
 # Mapa de capas
 
-Estas rutas son la única referencia válida para ubicar archivos. Este fichero recoge decisiones estables del proyecto y solo cambia la parte afectada cuando una tarea cambia una de ellas. Los detalles de cada tarea van en el plan de su issue.
+Estas rutas son la única referencia válida para ubicar archivos. Este fichero recoge decisiones estables del proyecto y solo cambia la parte afectada cuando una tarea cambia una de ellas. Los detalles de cada tarea van en su plan.
 
 ## Mapa de capas: servidor (`src-server/`)
 
@@ -8,15 +8,55 @@ El servidor es una sola carpeta pequeña, en variante ligera: sin capa de domini
 
 | Rol | Ruta o glob | Notas |
 | --- | --- | --- |
-| Presentación | `src-server/app/api/` | Rutas de FastAPI y modelos Pydantic de petición y respuesta |
-| Aplicación | `src-server/app/services/` | Casos de uso y puertos; no importa FastAPI ni `ollama` |
+| Presentación | `src-server/app/api/` | Rutas de FastAPI; modelos Pydantic en `api/model/` |
+| Aplicación | `src-server/app/services/` | Casos de uso; dataclasses en `services/data_model/` y puerto en `services/model/`; no importa FastAPI ni `ollama` |
 | Dominio | No aplica | Variante ligera: sin capa de dominio propia |
-| Infraestructura | `src-server/app/llm/` | Adaptador de Ollama que implementa el puerto del modelo de la Aplicación |
-| Infraestructura | `src-server/app/database/` | Esquemas SQL en `create_database/queries/`, numerados, cada uno con su función y aplicados en orden; la versión del esquema se guarda en la base (`user_version`); una base existente recibe los esquemas pendientes sin perder rutinas; fichero de la base en `create_database/data/`, fuera del repositorio |
+| Infraestructura | `src-server/app/llm/` | Adaptador de Ollama en `llm/model/`; implementa el puerto del modelo de la Aplicación |
+| Infraestructura | `src-server/app/database/` | Dataclasses en `data_model/`, funciones de base en `dao/`, SQL en `sqlite/query/<tabla>/`, con los esquemas numerados y aplicados en orden; la versión del esquema se guarda en la base (`user_version`) y una base existente recibe los esquemas pendientes sin perder rutinas; fichero SQLite en `data/`, fuera del repositorio |
 | Shared | No aplica | |
 | Platform | No aplica | |
-| Raíz de composición | `src-server/main.py` | El arranque de FastAPI (`uvicorn main:app`) |
-| Pruebas | `src-server/<carpeta>/tests/`, `src-server/tests/` | Junto a la carpeta que prueban; `src-server/tests/` prueba `src-server/main.py` |
+| Raíz de composición | `src-server/app/application.py` | Crea la app de FastAPI y conecta las piezas. `uvicorn main:app` resuelve `app` por `src-server/main.py`, que solo la reexporta |
+| Pruebas | `src-server/<carpeta>/tests/`, `src-server/app/tests/`, `src-server/tests/` | Junto a lo que prueban. `app/tests/` prueba la composición; `src-server/tests/` prueba que `main` reexporta `app` |
+
+## Árbol y criterios de `src-server/app/`
+
+Cada archivo nuevo del servidor sigue este árbol y estos criterios.
+
+```text
+src-server/app/
+  application.py          raíz de composición
+  api/                    presentación: rutas
+    model/                modelos Pydantic
+    tests/
+  services/               aplicación: casos de uso
+    data_model/           dataclasses de la conversación
+    model/                puerto del modelo y excepciones
+    tests/
+  llm/                    infraestructura del modelo
+    model/                adaptador de Ollama
+    tests/
+  database/               infraestructura de la base
+    data/                 fichero SQLite, fuera del repositorio
+    data_model/           dataclasses de rutinas y ejercicios
+    dao/                  funciones de base
+      tests/
+    sqlite/
+      initialize.py       arranque de la base y migraciones
+      query/
+        <tabla>/          SQL de esa tabla
+        pragma/
+        sqlite_master/
+      tests/
+  tests/                  pruebas de la composición
+```
+
+`src-server/main.py` queda fuera de este árbol. `src-server/tests/` prueba que `main` reexporta `app`.
+
+- Una dataclass y sus funciones de mapeo van en `data_model/` de su carpeta.
+- Una función que usa la base va en `database/dao/`. Recibe la conexión SQLite abierta y deja la confirmación de la transacción a quien la llama.
+- El SQL de producción va en `database/sqlite/query/<tabla>/`, un fichero `.sql` por sentencia, en `snake_case`. El esquema de una tabla lleva el prefijo `NNN_descripcion.sql` en la carpeta de esa tabla. `pragma/` y `sqlite_master/` agrupan esas sentencias. `sqlite/initialize.py` aplica los esquemas en orden. Los esquemas 003 y 004 del catálogo abarcan sus tres tablas y van en `catalogo_ejercicios/`.
+- Una clase que no es dataclass va en `model/` de su carpeta.
+- `application.py` crea la app y conecta las piezas (`create_app`, `model_from_environment`). `main.py` tiene una línea de código y reexporta `app` para `uvicorn main:app`.
 
 ## Mapa de capas: app móvil
 
@@ -26,7 +66,7 @@ Aún no existe. La tarea que cree la app añade aquí su tabla.
 
 | Ruta impuesta | Rol | Restricción |
 | --- | --- | --- |
-| `src-server/main.py` | Raíz de composición | Delgado: crea la app de FastAPI y conecta las piezas |
+| `src-server/main.py` | Fichero que impone uvicorn | Una línea de código: reexporta `app` desde `app.application`. La composición vive en `src-server/app/application.py` |
 
 ## Intensidad y organización
 
@@ -62,3 +102,4 @@ Los identificadores del código van en inglés. La spec y la documentación nomb
 | 2026-12-11 | R-EST-06 (DEF) | Sin herramienta de verificación de fronteras | El servidor es una carpeta pequeña y la persona responsable prefiere no añadir herramientas |
 | 2026-12-11 | R-GEN-05 | Variante ligera en el servidor | No hay reglas de negocio |
 | 2026-12-11 | R-EST-09, R-EST-10 | Identificadores del código en inglés; los verbos del negocio en español quedan para la spec y la documentación | Decisión de la persona responsable. El esquema SQL sigue en español por ser el modelo de datos |
+| 2026-12-14 | R-EST-07, R-EST-08, R-FLU-08 | En `src-server/app/`, la dataclass va en `data_model/` de su carpeta, la función de base en `database/dao/`, el SQL en `database/sqlite/query/<tabla>/` y la clase que no es dataclass en `model/` de su carpeta. `main.py` reexporta `app` en una línea. La raíz de composición es `app/application.py` | Convención de ubicación para el desarrollo futuro. uvicorn impone `main.py` y la composición queda en la raíz |

@@ -4,12 +4,9 @@ import httpx
 import ollama
 import pytest
 
-from app.llm.ollama_chat import OllamaChatModel
-from app.services.chat import (
-    ChatMessage,
-    ModelNotFoundError,
-    ModelUnavailableError,
-)
+from app.llm.model.ollama_chat import OllamaChatModel
+from app.services.data_model.chat_message import ChatMessage
+from app.services.model.errors import ModelNotFoundError, ModelUnavailableError
 
 
 class FakeClient:

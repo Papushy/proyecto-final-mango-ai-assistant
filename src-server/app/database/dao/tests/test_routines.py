@@ -2,14 +2,12 @@ import sqlite3
 
 import pytest
 
-from app.database.create_database.initialize import apply_schemas
-from app.database.exercises import (
+from app.database.dao.exercises import (
     create_exercise,
     get_exercise_by_id,
     get_exercises_by_routine_id,
 )
-from app.database.routines import (
-    Routine,
+from app.database.dao.routines import (
     create_routine,
     delete_routine,
     get_routine_by_id,
@@ -17,6 +15,8 @@ from app.database.routines import (
     get_routine_by_weekday,
     update_routine,
 )
+from app.database.data_model.routine import Routine
+from app.database.sqlite.initialize import apply_schemas
 
 
 @pytest.fixture

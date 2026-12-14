@@ -1,12 +1,8 @@
 import pytest
 
-from app.services.chat import (
-    SYSTEM_PROMPT,
-    ChatMessage,
-    ModelNotFoundError,
-    ModelUnavailableError,
-    reply_to_chat,
-)
+from app.services.chat import SYSTEM_PROMPT, reply_to_chat
+from app.services.data_model.chat_message import ChatMessage
+from app.services.model.errors import ModelNotFoundError, ModelUnavailableError
 
 
 class FakeChatModel:

@@ -1,11 +1,28 @@
+import ast
+import re
 import sqlite3
+from pathlib import Path
 
 import pytest
 
-from app.database.create_database.initialize import (
+from app.database.sqlite.initialize import (
+    SCHEMAS_FOLDER,
     apply_schemas,
     create_exercises,
     create_routines,
+)
+
+_SQL_LITERAL = re.compile(
+    r"(?is)\b("
+    r"SELECT\s+.+\s+FROM\b|"
+    r"INSERT\s+INTO\b|"
+    r"UPDATE\s+\S+\s+SET\b|"
+    r"DELETE\s+FROM\b|"
+    r"CREATE\s+(TABLE|INDEX|VIEW|TRIGGER)\b|"
+    r"DROP\s+(TABLE|INDEX|VIEW)\b|"
+    r"ALTER\s+TABLE\b|"
+    r"PRAGMA\s+\w+"
+    r")\b"
 )
 
 ROUTINES_COLUMNS = [
@@ -100,6 +117,44 @@ def test_columns_are_only_routine_ones(connection):
     exercises_names = [c[0] for c in EXERCISES_COLUMNS]
     assert [c[0] for c in columns(connection, "rutinas")] == routines_names
     assert [c[0] for c in columns(connection, "ejercicios")] == exercises_names
+
+
+def _sql_literals(source):
+    tree = ast.parse(source)
+    found = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Constant) and isinstance(node.value, str):
+            if _SQL_LITERAL.search(node.value):
+                found.append(node.value)
+        elif isinstance(node, ast.JoinedStr):
+            chunks = [
+                value.value
+                for value in node.values
+                if isinstance(value, ast.Constant) and isinstance(value.value, str)
+            ]
+            text = "".join(chunks)
+            if text and _SQL_LITERAL.search(text):
+                found.append(text)
+    return found
+
+
+def test_schema_files_are_read_from_query_table_folders():
+    assert SCHEMAS_FOLDER.name == "query"
+    assert (SCHEMAS_FOLDER / "rutinas" / "001_create_routines.sql").is_file()
+    assert (SCHEMAS_FOLDER / "ejercicios" / "002_create_exercises.sql").is_file()
+    for sql_file in SCHEMAS_FOLDER.rglob("*.sql"):
+        assert len(sql_file.relative_to(SCHEMAS_FOLDER).parts) == 2
+
+
+def test_production_python_has_no_sql_literals():
+    app = Path(__file__).resolve().parents[3]
+    offenders = []
+    for path in app.rglob("*.py"):
+        if "tests" in path.parts:
+            continue
+        if _sql_literals(path.read_text(encoding="utf-8")):
+            offenders.append(path.relative_to(app).as_posix())
+    assert offenders == []
 
 
 def test_exercise_without_routine_is_rejected(connection):

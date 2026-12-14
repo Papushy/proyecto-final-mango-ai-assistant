@@ -28,9 +28,9 @@ python -m venv .venv
 
 En Linux y macOS, el intérprete del entorno es `.venv/bin/python`.
 
-La base de datos es el fichero `src-server/app/database/create_database/data/mango.db`, que no se sube al repositorio. Lo crea la función `initialize_database` de `app/database/create_database/initialize.py` si no existe, y no toca uno que ya existe. El servidor la llamará al arrancar; hoy la usan los tests.
+La base de datos es el fichero `src-server/app/database/data/mango.db`, que no se sube al repositorio. Lo crea la función `initialize_database` de `app/database/sqlite/initialize.py` si no existe, y deja igual uno que ya existe. El servidor la llamará al arrancar; hoy la usan los tests. Dónde va cada archivo lo fija [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
-Los módulos `app/database/routines.py` y `app/database/exercises.py` guardan, editan, eliminan y consultan rutinas y ejercicios. Cada función recibe como primer parámetro una conexión SQLite abierta y no confirma la transacción: la confirma quien la llama. Eliminar una rutina elimina también sus ejercicios. `get_routine_by_name` devuelve una lista con todas las rutinas de ese nombre, vacía si no hay ninguna.
+Los módulos `app/database/dao/routines.py` y `app/database/dao/exercises.py` guardan, editan, eliminan y consultan rutinas y ejercicios. Cada función recibe como primer parámetro una conexión SQLite abierta y no confirma la transacción: la confirma quien la llama. Eliminar una rutina elimina también sus ejercicios. `get_routine_by_name` devuelve una lista con todas las rutinas de ese nombre, vacía si no hay ninguna.
 
 Para conversar con el modelo, descarga con Ollama el modelo por defecto, `qwen3.5:9b`, y arranca el servidor desde `src-server/` con Ollama en marcha:
 
@@ -84,7 +84,7 @@ Con un modelo de nube, Ollama reenviaría la conversación a ollama.com y saldr�
 ## Documentación
 
 - [`docs/CONSTITUTION.md`](docs/CONSTITUTION.md): objetivo, alcance, principios y datos personales.
-- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md): mapa de capas y dónde va cada archivo.
+- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md): mapa de capas, árbol de `src-server/app/` y criterios de ubicación de cada archivo.
 - [`docs/CONTRIBUTING.md`](docs/CONTRIBUTING.md): cómo proponer cambios.
 - [`AGENTS.md`](AGENTS.md): reglas para agentes de IA.
 

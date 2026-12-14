@@ -1,19 +1,21 @@
 import sqlite3
 from pathlib import Path
 
-SCHEMAS_FOLDER = Path(__file__).parent / "queries"
+SCHEMAS_FOLDER = Path(__file__).parent / "query"
 
 
-def _apply_schema(connection: sqlite3.Connection, file_name: str) -> None:
-    connection.executescript((SCHEMAS_FOLDER / file_name).read_text(encoding="utf-8"))
+def _apply_schema(connection: sqlite3.Connection, relative_path: str) -> None:
+    connection.executescript(
+        (SCHEMAS_FOLDER / relative_path).read_text(encoding="utf-8")
+    )
 
 
 def create_routines(connection: sqlite3.Connection) -> None:
-    _apply_schema(connection, "001_create_routines.sql")
+    _apply_schema(connection, "rutinas/001_create_routines.sql")
 
 
 def create_exercises(connection: sqlite3.Connection) -> None:
-    _apply_schema(connection, "002_create_exercises.sql")
+    _apply_schema(connection, "ejercicios/002_create_exercises.sql")
 
 
 def apply_schemas(connection: sqlite3.Connection) -> None:

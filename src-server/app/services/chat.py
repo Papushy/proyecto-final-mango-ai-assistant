@@ -1,32 +1,7 @@
 from collections.abc import Sequence
-from dataclasses import dataclass
-from typing import Literal, Protocol
 
-
-Role = Literal["system", "user", "assistant"]
-
-
-@dataclass(frozen=True)
-class ChatMessage:
-    role: Role
-    content: str
-
-
-class ChatModel(Protocol):
-    def chat(self, messages: Sequence[ChatMessage]) -> str: ...
-
-
-class ModelUnavailableError(Exception):
-    """El modelo no responde."""
-
-
-class ModelNotFoundError(Exception):
-    """El modelo no está descargado."""
-
-    def __init__(self, model: str) -> None:
-        super().__init__(model)
-        self.model = model
-
+from app.services.data_model.chat_message import ChatMessage
+from app.services.model.chat_model import ChatModel
 
 SYSTEM_PROMPT = (
     "Eres Mango AI Assistant, un asistente de entrenamiento. "

@@ -26,7 +26,8 @@ WEEKDAYS = (
 TODAY = "hoy"
 GET_ROUTINE_FOR_DAY = "get_routine_for_day"
 GET_CATALOG_EXERCISES = "get_catalog_exercises"
-MAX_CATALOG_RESULTS = 10
+# Uno por cada grupo muscular del catálogo: con menos, el corte deja grupos fuera.
+MAX_CATALOG_RESULTS = 13
 
 
 def weekday_for(day: date) -> str:

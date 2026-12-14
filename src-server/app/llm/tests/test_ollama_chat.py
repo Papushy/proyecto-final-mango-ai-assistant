@@ -1,5 +1,6 @@
 import json
 import socket
+import traceback
 
 import httpx
 import ollama
@@ -8,7 +9,11 @@ import pytest
 from app.llm.model.ollama_chat import OllamaChatModel
 from app.services.data_model.chat_message import ChatMessage, ToolCall
 from app.services.data_model.model_reply import ModelReply, ToolDefinition
-from app.services.model.errors import ModelNotFoundError, ModelUnavailableError
+from app.services.model.errors import (
+    ModelNotFoundError,
+    ModelUnavailableError,
+    ModelWithoutToolsError,
+)
 
 
 class FakeClient:
@@ -117,6 +122,49 @@ def test_other_response_errors_keep_only_the_status_code():
         OllamaChatModel("un-modelo", FakeClient(error=error)).chat(MESSAGES)
 
     assert str(raised.value) == "Ollama respondió 500"
+
+
+def test_model_without_tools_drops_the_ollama_text():
+    # Cliente real de `ollama` sin red: lee `error` del cuerpo del 400.
+    def handler(request):
+        return httpx.Response(
+            400,
+            json={"error": '"texto-de-ollama" does not support tools'},
+        )
+
+    client = ollama.Client(
+        host="http://127.0.0.1:11434",
+        trust_env=False,
+        transport=httpx.MockTransport(handler),
+    )
+
+    with pytest.raises(ModelWithoutToolsError) as raised:
+        OllamaChatModel("un-modelo", client).chat(MESSAGES, (TOOL,))
+
+    assert raised.value.model == "un-modelo"
+    assert raised.value.__cause__ is None
+    assert raised.value.__suppress_context__
+    trace = "".join(traceback.format_exception(raised.value))
+    assert "texto-de-ollama" not in trace
+    assert "ResponseError" not in trace
+
+
+@pytest.mark.parametrize(
+    "text, status_code",
+    [
+        ('"un-modelo" does not support chat', 400),
+        ("does not support tools", 500),
+    ],
+    ids=["otro_400", "otro_codigo"],
+)
+def test_other_capability_errors_keep_only_the_status_code(text, status_code):
+    error = ollama.ResponseError(text, status_code=status_code)
+
+    with pytest.raises(RuntimeError) as raised:
+        OllamaChatModel("un-modelo", FakeClient(error=error)).chat(MESSAGES)
+
+    assert str(raised.value) == f"Ollama respondió {status_code}"
+    assert raised.value.__cause__ is None
 
 
 @pytest.mark.parametrize(

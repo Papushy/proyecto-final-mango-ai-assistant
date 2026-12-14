@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 
+from app.database.dao.exercise_catalog import MUSCLE_GROUPS
 from app.database.model.sqlite_training_reader import SqliteTrainingReader
 from app.database.sqlite.initialize import initialize_database
 from app.services.chat_tools import (
@@ -126,17 +127,17 @@ def test_day_without_routine():
     assert payload == {"dia": "jueves", "rutina": None}
 
 
-@pytest.mark.parametrize("total", [0, 1, 10, 11, 25])
+@pytest.mark.parametrize("total", [0, 1, 13, 14, 25])
 def test_catalog_result_is_capped_with_total(total):
     reader = FakeReader(exercises=[summary(i) for i in range(total)])
 
     payload, _ = run(reader, GET_CATALOG_EXERCISES, {})
 
-    assert MAX_CATALOG_RESULTS == 10
+    assert MAX_CATALOG_RESULTS == 13
     assert set(payload) == {"total", "ejercicios"}
     assert payload["total"] == total
     assert [e["nombre"] for e in payload["ejercicios"]] == [
-        f"ejercicio {i}" for i in range(min(total, 10))
+        f"ejercicio {i}" for i in range(min(total, 13))
     ]
     for exercise in payload["ejercicios"]:
         assert exercise == {
@@ -302,7 +303,7 @@ def test_services_do_not_import_infrastructure():
 
 
 def test_catalog_mixes_muscle_groups_before_the_cap():
-    groups = ["espalda"] * 12 + ["gemelos"] * 2 + ["pecho"]
+    groups = ["espalda"] * 14 + ["gemelos"] * 2 + ["pecho"]
     exercises = [
         CatalogExerciseSummary(f"e{i}", group, "barra", "principiante", ())
         for i, group in enumerate(groups)
@@ -312,10 +313,10 @@ def test_catalog_mixes_muscle_groups_before_the_cap():
         FakeReader(exercises=exercises), GET_CATALOG_EXERCISES, {}
     )
 
-    assert payload["total"] == 15
+    assert payload["total"] == 17
     # Uno por grupo en cada vuelta; dentro del grupo, el orden del catálogo.
     assert [e["nombre"] for e in payload["ejercicios"]] == (
-        ["e0", "e12", "e14", "e1", "e13", "e2", "e3", "e4", "e5", "e6"]
+        ["e0", "e14", "e16", "e1", "e15"] + [f"e{i}" for i in range(2, 10)]
     )
 
 
@@ -380,9 +381,11 @@ def test_capped_catalog_reaches_every_muscle_group(tmp_path, arguments):
     shown = payload["ejercicios"]
     assert payload["total"] == len(matches) > MAX_CATALOG_RESULTS
     assert len(shown) == MAX_CATALOG_RESULTS
-    assert len({e["grupo_principal"] for e in shown}) == min(
-        MAX_CATALOG_RESULTS, len(groups)
-    )
+    assert {e["grupo_principal"] for e in shown} == groups
+    # Sin filtro entran todos los grupos del catálogo, y caben en el máximo.
+    if not arguments:
+        assert groups == set(MUSCLE_GROUPS)
+    assert MAX_CATALOG_RESULTS == len(MUSCLE_GROUPS)
     assert len({e["nombre"] for e in shown}) == len(shown)
     for exercise in shown:
         assert not set(exercise["articulaciones"]) & set(

@@ -45,7 +45,7 @@ El servidor escucha solo en el propio ordenador, en `http://127.0.0.1:8000`, el 
 
 `POST /chat` recibe la conversación entera, de la más antigua a la más reciente, y devuelve la respuesta del modelo. El servidor no guarda la conversación: cada petición lleva el historial completo.
 
-Para responder, el modelo puede usar dos funciones de solo lectura: consultar la rutina guardada de un día de la semana o de `hoy`, y consultar el catálogo con filtros por grupo muscular principal, material, nivel y articulaciones a evitar. `hoy` es la fecha del ordenador del servidor en el momento de la petición, y el servidor dice al modelo qué día de la semana es. Los días, filtros y articulaciones se aceptan con mayúsculas y tildes. La consulta del catálogo devuelve como mucho 10 ejercicios y cuántos cumplían los filtros; antes de ese corte reparte los ejercicios entre los grupos musculares principales, uno de cada grupo por turno, para que no queden grupos fuera. Las funciones abren la base en modo solo lectura: desde el chat no se crean, editan ni eliminan rutinas. El servidor ejecuta como mucho cuatro llamadas a funciones por mensaje; si el modelo pide alguna, hace una segunda llamada al modelo con los resultados para obtener la respuesta, que tarda más. Las llamadas a funciones y sus resultados no llegan al cliente.
+Para responder, el modelo puede usar dos funciones de solo lectura: consultar la rutina guardada de un día de la semana o de `hoy`, y consultar el catálogo con filtros por grupo muscular principal, material, nivel y articulaciones a evitar. `hoy` es la fecha del ordenador del servidor en el momento de la petición, y el servidor dice al modelo qué día de la semana es. Los días, filtros y articulaciones se aceptan con mayúsculas y tildes. La consulta del catálogo devuelve como mucho 13 ejercicios y cuántos cumplían los filtros; antes de ese corte reparte los ejercicios entre los grupos musculares principales, uno de cada grupo por turno, para que no queden grupos fuera. Las funciones abren la base en modo solo lectura: desde el chat no se crean, editan ni eliminan rutinas. El servidor ejecuta como mucho cuatro llamadas a funciones por mensaje; si el modelo pide alguna, hace una segunda llamada al modelo con los resultados para obtener la respuesta, que tarda más. Las llamadas a funciones y sus resultados no llegan al cliente.
 
 El servidor pide al modelo respuestas breves y directas; para más detalle, pídeselo en la conversación. Siempre que menciones dolor o una lesión, aunque pidas otra cosa, como una rutina, le pide que diga primero que pares el ejercicio que duele y consultes a un profesional, y que pase la articulación que duele como articulación a evitar al consultar el catálogo. El modelo no siempre cumple estas instrucciones: sus consejos son orientativos. Si el servidor consulta el catálogo evitando al menos una articulación, añade al final de la respuesta un aviso fijo que recomienda consultar a un profesional, salvo que el modelo ya lo haya escrito. Ese aviso depende de que el modelo pase la articulación a evitar; en el resto de respuestas, el aviso de que los consejos no sustituyen a un profesional no está garantizado y la app tendrá que mostrarlo de forma fija.
 
@@ -57,7 +57,7 @@ El servidor pide al modelo que no razone y a Ollama que mantenga el modelo carga
 - **200:** `{"message": {"role": "assistant", "content": "..."}}`.
 - **422 con `"code": "conversation_limit"`:** la conversación pasa de 50 mensajes. El servidor no llama al modelo y `detail` pide empezar una conversación nueva.
 - **422 sin `code`:** la petición no tiene la forma de arriba. El servidor no llama al modelo y `detail` lista los errores sin repetir el texto enviado.
-- **503:** Ollama no está en marcha, corta la conexión a media respuesta o no tiene el modelo descargado. `detail` dice si falta Ollama o falta el modelo.
+- **503:** Ollama no está en marcha, corta la conexión a media respuesta, no tiene el modelo descargado o el modelo no admite funciones. `detail` dice cuál de estas causas es.
 - **500:** Ollama falla por otra causa, el modelo devuelve una respuesta vacía o el servidor no puede leer la base de datos. El cuerpo no lleva detalles internos; la causa queda en el registro del servidor, sin el texto de la conversación. Ante un fallo de Ollama, el registro guarda solo el código de estado que devolvió, no su mensaje, que puede llevar texto del modelo.
 
 ### 2. App móvil
@@ -72,7 +72,7 @@ Iniciar sesión con Tailscale en el ordenador y en el móvil, y apuntar la app a
 
 El fichero `.env` es local y no se sube al repositorio. [`.env.example`](.env.example) lista las variables que el proyecto lee.
 
-`MANGO_OLLAMA_MODEL` elige el modelo de Ollama que usa `/chat`; sin ella, o vacía, es `qwen3.5:9b`. El servidor no carga `.env`: la variable se pone en el entorno del proceso que arranca `uvicorn`, y el modelo tiene que estar descargado con `ollama pull`.
+`MANGO_OLLAMA_MODEL` elige el modelo de Ollama que usa `/chat`; sin ella, o vacía, es `qwen3.5:9b`. El servidor no carga `.env`: la variable se pone en el entorno del proceso que arranca `uvicorn`, y el modelo tiene que estar descargado con `ollama pull` y admitir funciones (*tool calling*): con uno que no las admite, `/chat` responde 503 a todos los mensajes.
 
 Con un modelo de nube, Ollama reenviaría la conversación a ollama.com y saldría del ordenador. Por eso el servidor no arranca si `MANGO_OLLAMA_MODEL` acaba en `:cloud` o en `-cloud`, sin distinguir mayúsculas. Para cubrir los modelos de nube con otro nombre, arranca Ollama con `OLLAMA_NO_CLOUD=1`, que desactiva sus funciones de nube.
 
@@ -85,6 +85,7 @@ Con un modelo de nube, Ollama reenviaría la conversación a ollama.com y saldr�
 | El servidor no arranca porque no reconoce la base de datos | El fichero `mango.db` no coincide con un esquema conocido, o tiene una versión de esquema mayor que la del código. Haz copia de seguridad del fichero y crea una base nueva, o restaura una copia compatible. |
 | `/chat` responde 503 y dice que Ollama no está en marcha | Arranca Ollama, o comprueba que sigue en marcha si la respuesta se cortó a medias, y vuelve a intentarlo. |
 | `/chat` responde 503 y dice que el modelo no está descargado | Descarga el modelo que nombra el mensaje con `ollama pull`, o pon en `MANGO_OLLAMA_MODEL` uno ya descargado y vuelve a arrancar el servidor. |
+| `/chat` responde 503 y dice que el modelo no admite funciones | Pon en `MANGO_OLLAMA_MODEL` un modelo local que admita funciones (*tool calling*), o quita la variable para usar `qwen3.5:9b`, y vuelve a arrancar el servidor. |
 
 ## Documentación
 

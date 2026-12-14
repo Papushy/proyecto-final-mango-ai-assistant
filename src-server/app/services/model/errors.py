@@ -8,3 +8,11 @@ class ModelNotFoundError(Exception):
     def __init__(self, model: str) -> None:
         super().__init__(model)
         self.model = model
+
+
+class ModelWithoutToolsError(Exception):
+    """El modelo no admite funciones."""
+
+    def __init__(self, model: str) -> None:
+        super().__init__(model)
+        self.model = model

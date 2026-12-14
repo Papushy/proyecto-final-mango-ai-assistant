@@ -23,7 +23,7 @@ Fuente: docs/CONSTITUTION.md, secciones «Alcance» y «Principios»; entrevista
 
 El sistema usa un modelo de lenguaje de terceros ejecutado en local con Ollama. No hay modelo ni datos de entrenamiento propios, así que no hay model card ni data card. Los datos del sistema son las rutinas del usuario y un catálogo propio de ejercicios en SQLite; el chat consulta los dos con funciones de solo lectura.
 
-El modelo por defecto es `qwen3.5:9b` en Ollama, con 9.0B parámetros, cuantización Q4_K_M y licencia Apache 2.0. La variable de entorno `MANGO_OLLAMA_MODEL` lo cambia por otro modelo descargado en Ollama. Un modelo de nube reenviaría la conversación a ollama.com, así que el servidor no arranca si el nombre del modelo acaba en `:cloud` o en `-cloud`. Arrancar Ollama con `OLLAMA_NO_CLOUD=1` desactiva sus funciones de nube y cubre los modelos de nube con otro nombre.
+El modelo por defecto es `qwen3.5:9b` en Ollama, con 9.0B parámetros, cuantización Q4_K_M y licencia Apache 2.0. La variable de entorno `MANGO_OLLAMA_MODEL` lo cambia por otro modelo descargado en Ollama, que tiene que admitir funciones: si no las admite, `POST /chat` responde 503 con un mensaje que lo dice. Un modelo de nube reenviaría la conversación a ollama.com, así que el servidor no arranca si el nombre del modelo acaba en `:cloud` o en `-cloud`. Arrancar Ollama con `OLLAMA_NO_CLOUD=1` desactiva sus funciones de nube y cubre los modelos de nube con otro nombre.
 
 Fuente: docs/CONSTITUTION.md, sección «Alcance»; entrevista (2026-12-11); src-server/app/application.py; `ollama show qwen3.5:9b`; documentación de Ollama (FAQ, «How do I disable Ollama's cloud features?»)
 

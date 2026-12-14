@@ -24,6 +24,7 @@ from app.services.data_model.chat_message import ChatMessage, ToolCall
 from app.services.data_model.model_reply import ModelReply
 
 SECRET_TEXT = "me-duele-la-rodilla-izquierda"
+MONDAY = date(2026, 12, 14)
 
 
 class FakeChatModel:
@@ -130,7 +131,8 @@ def model():
 
 @pytest.fixture
 def client(model):
-    return TestClient(create_app(chat_model=model))
+    # Reloj fijo: el día del prompt no cambia a medianoche.
+    return TestClient(create_app(chat_model=model, today=lambda: MONDAY))
 
 
 def post(client, messages):
@@ -147,7 +149,7 @@ def test_chat_returns_model_reply(client):
 
 
 def system_message():
-    weekday = weekday_for(date.today())
+    weekday = weekday_for(MONDAY)
     return ChatMessage("system", f"{SYSTEM_PROMPT} Hoy es {weekday}.")
 
 
@@ -205,6 +207,27 @@ def test_missing_model_returns_503_with_model_name(caplog):
     assert "modelo-configurado" in response.json()["detail"]
     assert SECRET_TEXT not in response.text
     assert SECRET_TEXT not in caplog.text
+
+
+def test_model_without_tools_returns_503_with_fixed_detail(caplog):
+    ollama_text = f"texto-de-ollama does not support tools {SECRET_TEXT}"
+    client = failing_ollama_client(
+        ollama.ResponseError(ollama_text, status_code=400)
+    )
+
+    with caplog.at_level(logging.DEBUG):
+        response = post(client, [user(SECRET_TEXT)])
+
+    assert response.status_code == 503
+    assert response.json() == {
+        "detail": (
+            "El modelo modelo-configurado no admite funciones. "
+            "Usa un modelo que las admita y vuelve a arrancar el servidor."
+        )
+    }
+    for text in ("texto-de-ollama", "does not support", SECRET_TEXT):
+        assert text not in response.text
+        assert text not in caplog.text
 
 
 def test_message_limit(client, model):

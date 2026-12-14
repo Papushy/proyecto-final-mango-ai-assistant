@@ -8,7 +8,11 @@ from app.api.model.chat import ChatRequest, ChatResponse, MessageIn, MessageOut
 from app.services.chat import reply_to_chat
 from app.services.data_model.chat_message import ChatMessage
 from app.services.model.chat_model import ChatModel
-from app.services.model.errors import ModelNotFoundError, ModelUnavailableError
+from app.services.model.errors import (
+    ModelNotFoundError,
+    ModelUnavailableError,
+    ModelWithoutToolsError,
+)
 from app.services.model.training_reader import TrainingReader
 
 MAX_MESSAGES = 50
@@ -68,6 +72,14 @@ def chat(
             detail=(
                 f"El modelo {error.model} no está descargado. "
                 "Descárgalo con Ollama y vuelve a intentarlo."
+            ),
+        ) from error
+    except ModelWithoutToolsError as error:
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                f"El modelo {error.model} no admite funciones. "
+                "Usa un modelo que las admita y vuelve a arrancar el servidor."
             ),
         ) from error
     return ChatResponse(message=MessageOut(role=reply.role, content=reply.content))

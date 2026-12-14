@@ -7,7 +7,11 @@ import ollama
 from app.services.data_model.chat_message import ChatMessage, ToolCall
 from app.services.data_model.model_reply import ModelReply, ToolDefinition
 from app.services.model.chat_model import ChatModel
-from app.services.model.errors import ModelNotFoundError, ModelUnavailableError
+from app.services.model.errors import (
+    ModelNotFoundError,
+    ModelUnavailableError,
+    ModelWithoutToolsError,
+)
 
 CONTEXT_LENGTH = 16384
 KEEP_ALIVE = "30m"
@@ -49,6 +53,8 @@ class OllamaChatModel(ChatModel):
                 raise ModelNotFoundError(self.model) from exc
             # El texto de Ollama puede llevar la salida del modelo: ni se copia
             # ni se encadena, para que no llegue al registro.
+            if exc.status_code == 400 and "does not support tools" in exc.error:
+                raise ModelWithoutToolsError(self.model) from None
             raise RuntimeError(f"Ollama respondió {exc.status_code}") from None
         tool_calls = tuple(
             ToolCall(call.function.name, call.function.arguments)

@@ -40,13 +40,15 @@ Fuente: docs/CONSTITUTION.md, sección «Principios»
 ## Limitaciones y riesgos
 
 - Un modelo local puede equivocarse. Sus consejos son orientativos y no sustituyen a un profesional.
-- Las respuestas dependen del modelo que se elija y de lo que el equipo pueda ejecutar. Con `qwen3.5:9b` en CPU, dos respuestas de prueba tardaron 514 s y 129 s. El servidor no desactiva el razonamiento del modelo.
+- Las respuestas dependen del modelo que se elija y de lo que el equipo pueda ejecutar. El servidor pide al modelo que no razone y a Ollama que lo mantenga cargado 30 minutos después de cada respuesta. Con `qwen3.5:9b` solo en CPU, una ventana de 16384 tokens y la misma conversación de prueba, `POST /chat` tardaba 580,62 s con el modelo sin cargar y 581,57 s justo después cuando el modelo razonaba. Sin razonamiento y con el prompt de sistema anterior al actual, tardaba 115,12 s con el modelo sin cargar, 128,79 s justo después y 93,84 s a los 6 minutos, sin volver a cargar el modelo. Con `llama3.2`, un modelo sin razonamiento, y ese mismo prompt, respondió en 48,45 s. Los tiempos con el prompt actual están en el punto siguiente.
+- El prompt de sistema pide respuestas breves y directas, con más detalle solo cuando el usuario lo pide. Ante una pregunta por dolor o lesión, pide empezar diciendo que pare el ejercicio que duele y consulte a un profesional, sin proponer seguir haciéndolo. Con `qwen3.5:9b` solo en CPU, sin razonamiento, una ejecución por prompt y tres preguntas fijas (un ejercicio para isquiotibiales, una rutina de cuerpo completo para principiante y dolor de rodilla en la sentadilla), con el prompt anterior el modelo respondía en 110,2 s, 343,8 s y 160,5 s, con 199, 718 y 358 palabras (1302, 4281 y 2343 caracteres). Con el prompt actual responde en 54,1 s, 61,3 s y 26,3 s, con 55, 109 y 41 palabras (388, 711 y 254 caracteres). El tiempo de la primera pregunta incluye la carga del modelo.
+- El modelo no siempre cumple el prompt. En esa medición, la respuesta sobre dolor pidió parar el ejercicio y consultar a un profesional, pero las otras dos no traían el aviso de que los consejos no sustituyen a un profesional, y las tres tenían errores en nombres de ejercicios, en la elección de ejercicios o en la redacción.
 - El servidor pide a Ollama una ventana de contexto de 16384 tokens. Una conversación más larga no llega entera al modelo, que responde sin ver todo el historial.
 - El asistente no toma decisiones sobre personas.
 
 Consulta la clasificación en [ai-act.md](ai-act.md), la evaluación de impacto en [dpia.md](dpia.md) y el análisis de amenazas en [security.md](security.md).
 
-Fuente: docs/CONSTITUTION.md, sección «Principios»; entrevista (2026-12-11); prueba manual de `POST /chat`; src-server/app/llm/ollama_chat.py
+Fuente: docs/CONSTITUTION.md, sección «Principios»; entrevista (2026-12-11); medición de `POST /chat` en este equipo con una conversación de prueba fija, antes y después de desactivar el razonamiento; medición de `POST /chat` en este equipo con tres preguntas fijas, con el prompt anterior y con el actual; src-server/app/llm/ollama_chat.py; src-server/app/services/chat.py
 
 > **Hueco:** Faltan por documentar los errores conocidos del modelo elegido.
 

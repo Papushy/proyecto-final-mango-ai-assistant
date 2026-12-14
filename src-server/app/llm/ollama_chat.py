@@ -11,6 +11,7 @@ from app.services.chat import (
 )
 
 CONTEXT_LENGTH = 16384
+KEEP_ALIVE = "30m"
 
 
 class OllamaChatModel(ChatModel):
@@ -20,6 +21,8 @@ class OllamaChatModel(ChatModel):
 
     def chat(self, messages: Sequence[ChatMessage]) -> str:
         try:
+            # El razonamiento se generaba y se descartaba; el modelo cargado evita
+            # recargarlo entre mensajes.
             response = self._client.chat(
                 model=self.model,
                 messages=[
@@ -27,6 +30,8 @@ class OllamaChatModel(ChatModel):
                     for message in messages
                 ],
                 options={"num_ctx": CONTEXT_LENGTH},
+                think=False,
+                keep_alive=KEEP_ALIVE,
             )
         except (
             ConnectionError,

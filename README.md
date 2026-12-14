@@ -43,7 +43,11 @@ El servidor escucha solo en el propio ordenador, en `http://127.0.0.1:8000`, el 
 
 `POST /chat` recibe la conversación entera, de la más antigua a la más reciente, y devuelve la respuesta del modelo. El servidor no guarda la conversación: cada petición lleva el historial completo.
 
+El servidor pide al modelo respuestas breves y directas; para más detalle, pídeselo en la conversación. Ante una pregunta por dolor o una lesión, le pide que diga primero que pares el ejercicio que duele y consultes a un profesional. El modelo no siempre cumple estas instrucciones: sus consejos son orientativos.
+
 El servidor pide a Ollama una ventana de contexto de 16384 tokens; una ventana mayor usaría más memoria del ordenador. Una conversación que no cabe en esa ventana no llega entera al modelo, aunque `/chat` responda 200.
+
+El servidor pide al modelo que no razone y a Ollama que mantenga el modelo cargado 30 minutos después de cada respuesta, para que el siguiente mensaje no espere a que se cargue de nuevo. Solo las peticiones que llegan a Ollama vuelven a contar los 30 minutos: un mensaje que `/chat` rechaza con 422 no renueva el plazo. Mientras sigue cargado, el modelo ocupa memoria del ordenador; `ollama stop <modelo>` la libera antes. El plazo de 30 minutos está fijado en el código y no se cambia desde el entorno. Las dos opciones, sin razonamiento y con el modelo cargado, se aplican también cuando `MANGO_OLLAMA_MODEL` elige otro modelo.
 
 - **Petición:** `{"messages": [{"role": "user", "content": "..."}]}`. Cada mensaje tiene `role` (`user` o `assistant`) y `content` con al menos un carácter que no sea espacio, así que un mensaje en blanco da el 422 sin `code`; hay al menos un mensaje y el último es del usuario.
 - **200:** `{"message": {"role": "assistant", "content": "..."}}`.

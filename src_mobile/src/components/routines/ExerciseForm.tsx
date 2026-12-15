@@ -1,5 +1,6 @@
 import { FormEvent, useState } from "react";
 import type { RoutineExercise } from "../../api/routinesClient";
+import { parsePositiveInteger } from "../../lib/exerciseNumbers";
 
 type ExerciseFormProps = {
   submitLabel: string;
@@ -27,18 +28,20 @@ export function ExerciseForm({
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
     setLocalError(null);
-    const setsN = Number(sets);
-    const repsN = Number(reps);
+    const setsN = parsePositiveInteger(sets);
+    const repsN = parsePositiveInteger(reps);
     if (!name.trim()) {
       setLocalError("El nombre del ejercicio es obligatorio.");
       return;
     }
-    if (!Number.isFinite(setsN) || setsN <= 0) {
-      setLocalError("Las series deben ser un número mayor que cero.");
+    if (setsN == null) {
+      setLocalError("Las series deben ser un número entero mayor que cero.");
       return;
     }
-    if (!Number.isFinite(repsN) || repsN <= 0) {
-      setLocalError("Las repeticiones deben ser un número mayor que cero.");
+    if (repsN == null) {
+      setLocalError(
+        "Las repeticiones deben ser un número entero mayor que cero.",
+      );
       return;
     }
     let weight_kg: number | null = null;

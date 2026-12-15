@@ -12,6 +12,8 @@ import {
 } from "../../api/routinesClient";
 import {
   isEditWeekdayUnsaved,
+  MAX_ROUTINE_EXERCISES,
+  MAX_ROUTINE_EXERCISES_MESSAGE,
   UNSAVED_WEEKDAY_MESSAGE,
 } from "../../lib/routineView";
 import { WEEKDAYS, weekdayLabel } from "../../lib/weekdays";
@@ -63,6 +65,7 @@ export function RoutineEditor({
     routine?.weekday,
     newWeekday,
   );
+  const atExerciseLimit = exercises.length >= MAX_ROUTINE_EXERCISES;
 
   function ensureWeekdaySaved(): boolean {
     if (!weekdayUnsaved) {
@@ -125,6 +128,11 @@ export function RoutineEditor({
   }
 
   async function handleAddExercise(exercise: RoutineExercise) {
+    if (exercises.length >= MAX_ROUTINE_EXERCISES) {
+      setError(MAX_ROUTINE_EXERCISES_MESSAGE);
+      setAddingExercise(false);
+      return;
+    }
     if (mode === "create") {
       setExercises((prev) => [...prev, exercise]);
       setAddingExercise(false);
@@ -306,7 +314,7 @@ export function RoutineEditor({
               type="button"
               className="button button--secondary button--small"
               onClick={() => setAddingExercise(true)}
-              disabled={busy || weekdayUnsaved}
+              disabled={busy || weekdayUnsaved || atExerciseLimit}
             >
               Añadir
             </button>
@@ -372,12 +380,17 @@ export function RoutineEditor({
             {UNSAVED_WEEKDAY_MESSAGE}
           </p>
         ) : null}
+        {atExerciseLimit ? (
+          <p className="form-message" role="status">
+            {MAX_ROUTINE_EXERCISES_MESSAGE}
+          </p>
+        ) : null}
 
         {exercises.length === 0 ? (
           <p className="routine-exercises__empty">Sin ejercicios todavía.</p>
         ) : null}
 
-        {addingExercise && !weekdayUnsaved ? (
+        {addingExercise && !weekdayUnsaved && !atExerciseLimit ? (
           <ExerciseForm
             submitLabel={mode === "create" ? "Añadir a la lista" : "Añadir al servidor"}
             busy={busy}

@@ -1,6 +1,7 @@
 import pytest
 from fastapi.testclient import TestClient
 
+from app.api.model.routines import MAX_ROUTINE_EXERCISES
 from app.application import create_app
 from app.database.sqlite.initialize import initialize_database
 
@@ -140,3 +141,24 @@ def test_delete_missing_exercise_returns_404(client):
 def test_validation_error_on_save(client):
     response = push_routine(client, "domingo", "", [])
     assert response.status_code == 422
+
+
+def test_save_exercise_rejects_more_than_the_maximum(client):
+    exercises = [
+        {"name": f"E{index}", "sets": 1, "reps": 1}
+        for index in range(MAX_ROUTINE_EXERCISES)
+    ]
+    assert push_routine(client, "lunes", "Tope", exercises).status_code == 200
+    extra = client.post(
+        "/routines/lunes/exercises",
+        json={"name": "De más", "sets": 1, "reps": 1},
+    )
+    assert extra.status_code == 422
+    assert extra.json() == {
+        "detail": (
+            f"La rutina admite como mucho {MAX_ROUTINE_EXERCISES} ejercicios."
+        )
+    }
+    assert len(client.get("/routines/lunes").json()["exercises"]) == (
+        MAX_ROUTINE_EXERCISES
+    )

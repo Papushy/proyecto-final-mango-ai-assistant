@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Path, Query
 
 from app.api.dependencies import get_training_reader, get_training_writer
 from app.api.model.routines import (
+    MAX_ROUTINE_EXERCISES,
     EditRoutineBody,
     RoutineExerciseIn,
     RoutineExerciseOut,
@@ -160,6 +161,17 @@ def save_exercise(
     writer: TrainingWriter = Depends(get_training_writer),
 ):
     weekday = _validated_weekday(weekday)
+    current = reader.get_routine_for_weekday(weekday)
+    if current is None:
+        raise HTTPException(status_code=404, detail="Rutina no encontrada.")
+    if len(current.exercises) >= MAX_ROUTINE_EXERCISES:
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                "La rutina admite como mucho "
+                f"{MAX_ROUTINE_EXERCISES} ejercicios."
+            ),
+        )
     try:
         writer.save_exercise(weekday, _to_exercise(body))
     except (RoutineNotFoundError, ExerciseNotFoundError) as error:

@@ -9,6 +9,11 @@ export const MISSING_EDITED_ROUTINE_MESSAGE =
 export const UNSAVED_WEEKDAY_MESSAGE =
   "Guarda primero el cambio de día con «Guardar nombre y día».";
 
+export const MAX_ROUTINE_EXERCISES = 20;
+
+export const MAX_ROUTINE_EXERCISES_MESSAGE =
+  `La rutina admite como mucho ${MAX_ROUTINE_EXERCISES} ejercicios.`;
+
 export function isEditWeekdayUnsaved(
   mode: "create" | "edit",
   persistedWeekday: string | undefined,

@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { isEditWeekdayUnsaved, reconcileRoutineView } from "./routineView";
+import {
+  isEditWeekdayUnsaved,
+  MAX_ROUTINE_EXERCISES,
+  reconcileRoutineView,
+} from "./routineView";
 
 describe("reconcileRoutineView", () => {
   it("vuelve al listado si la rutina editada ya no está", () => {
@@ -39,5 +43,9 @@ describe("isEditWeekdayUnsaved", () => {
     expect(isEditWeekdayUnsaved("edit", "lunes", "lunes")).toBe(false);
     expect(isEditWeekdayUnsaved("create", "lunes", "martes")).toBe(false);
     expect(isEditWeekdayUnsaved("edit", undefined, "martes")).toBe(false);
+  });
+
+  it("comparte el tope de ejercicios con el servidor", () => {
+    expect(MAX_ROUTINE_EXERCISES).toBe(20);
   });
 });

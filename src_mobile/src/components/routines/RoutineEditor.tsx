@@ -10,6 +10,10 @@ import {
   saveExercise,
   saveRoutine,
 } from "../../api/routinesClient";
+import {
+  isEditWeekdayUnsaved,
+  UNSAVED_WEEKDAY_MESSAGE,
+} from "../../lib/routineView";
 import { WEEKDAYS, weekdayLabel } from "../../lib/weekdays";
 import { ExerciseForm } from "./ExerciseForm";
 
@@ -53,6 +57,22 @@ export function RoutineEditor({
       (day) => day === sourceWeekday || !busyWeekdays.has(day),
     );
   }, [busyWeekdays, sourceWeekday]);
+
+  const weekdayUnsaved = isEditWeekdayUnsaved(
+    mode,
+    routine?.weekday,
+    newWeekday,
+  );
+
+  function ensureWeekdaySaved(): boolean {
+    if (!weekdayUnsaved) {
+      return true;
+    }
+    setError(UNSAVED_WEEKDAY_MESSAGE);
+    setAddingExercise(false);
+    setEditingPosition(null);
+    return false;
+  }
 
   async function runMutation(task: () => Promise<void>) {
     setBusy(true);
@@ -113,6 +133,9 @@ export function RoutineEditor({
     if (!routine) {
       return;
     }
+    if (!ensureWeekdaySaved()) {
+      return;
+    }
     await runMutation(async () => {
       const updated = await saveExercise(routine.weekday, exercise);
       setExercises(updated.exercises);
@@ -134,6 +157,9 @@ export function RoutineEditor({
     if (!routine) {
       return;
     }
+    if (!ensureWeekdaySaved()) {
+      return;
+    }
     await runMutation(async () => {
       const updated = await editExercise(routine.weekday, position, exercise);
       setExercises(updated.exercises);
@@ -147,6 +173,9 @@ export function RoutineEditor({
       return;
     }
     if (!routine) {
+      return;
+    }
+    if (!ensureWeekdaySaved()) {
       return;
     }
     await runMutation(async () => {
@@ -277,7 +306,7 @@ export function RoutineEditor({
               type="button"
               className="button button--secondary button--small"
               onClick={() => setAddingExercise(true)}
-              disabled={busy}
+              disabled={busy || weekdayUnsaved}
             >
               Añadir
             </button>
@@ -290,7 +319,7 @@ export function RoutineEditor({
             const isEditing = editingPosition === position;
             return (
               <li key={`${exercise.name}-${position}`} className="exercise-card">
-                {isEditing ? (
+                {isEditing && !weekdayUnsaved ? (
                   <ExerciseForm
                     submitLabel="Guardar ejercicio"
                     initial={exercise}
@@ -314,7 +343,7 @@ export function RoutineEditor({
                         type="button"
                         className="button button--ghost button--small"
                         onClick={() => setEditingPosition(position)}
-                        disabled={busy}
+                        disabled={busy || weekdayUnsaved}
                       >
                         Editar
                       </button>
@@ -326,7 +355,7 @@ export function RoutineEditor({
                             ? removeLocalExercise(index)
                             : handleRemoveExercise(position)
                         }
-                        disabled={busy}
+                        disabled={busy || weekdayUnsaved}
                       >
                         Quitar
                       </button>
@@ -338,11 +367,17 @@ export function RoutineEditor({
           })}
         </ul>
 
+        {weekdayUnsaved ? (
+          <p className="form-message" role="status">
+            {UNSAVED_WEEKDAY_MESSAGE}
+          </p>
+        ) : null}
+
         {exercises.length === 0 ? (
           <p className="routine-exercises__empty">Sin ejercicios todavía.</p>
         ) : null}
 
-        {addingExercise ? (
+        {addingExercise && !weekdayUnsaved ? (
           <ExerciseForm
             submitLabel={mode === "create" ? "Añadir a la lista" : "Añadir al servidor"}
             busy={busy}

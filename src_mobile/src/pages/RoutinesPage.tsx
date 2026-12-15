@@ -56,6 +56,8 @@ export function RoutinesPage({ serverConfigVersion = 0 }: RoutinesPageProps) {
         setError(MISSING_EDITED_ROUTINE_MESSAGE);
       }
     } catch (err) {
+      setRoutines([]);
+      setView({ kind: "list" });
       setError(formatApiError(err));
     } finally {
       setLoading(false);

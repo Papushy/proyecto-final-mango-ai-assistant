@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { reconcileRoutineView } from "./routineView";
+import { isEditWeekdayUnsaved, reconcileRoutineView } from "./routineView";
 
 describe("reconcileRoutineView", () => {
   it("vuelve al listado si la rutina editada ya no está", () => {
@@ -27,5 +27,17 @@ describe("reconcileRoutineView", () => {
       view: create,
       lostEdit: false,
     });
+  });
+});
+
+describe("isEditWeekdayUnsaved", () => {
+  it("es cierto si el día mostrado no es el guardado", () => {
+    expect(isEditWeekdayUnsaved("edit", "lunes", "martes")).toBe(true);
+  });
+
+  it("es falso si el día coincide o estás creando", () => {
+    expect(isEditWeekdayUnsaved("edit", "lunes", "lunes")).toBe(false);
+    expect(isEditWeekdayUnsaved("create", "lunes", "martes")).toBe(false);
+    expect(isEditWeekdayUnsaved("edit", undefined, "martes")).toBe(false);
   });
 });

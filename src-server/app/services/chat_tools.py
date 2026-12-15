@@ -119,6 +119,14 @@ def _build_write_tools() -> tuple[ToolDefinition, ...]:
         "type": "string",
         "description": "Nombre de un ejercicio de esa rutina.",
     }
+    exercise_position = {
+        "type": "integer",
+        "minimum": 1,
+        "description": (
+            "Posición del ejercicio en la rutina, desde 1, cuando el nombre "
+            "no basta o hay varios con el mismo nombre."
+        ),
+    }
     confirmation_note = (
         " Primero se propone al usuario y no se guarda hasta que confirme; "
         "tras la confirmación, vuelve a llamar con los mismos argumentos."
@@ -195,6 +203,7 @@ def _build_write_tools() -> tuple[ToolDefinition, ...]:
                 "properties": {
                     "routine": routine_reference,
                     "exercise": exercise_reference,
+                    "position": exercise_position,
                     **exercise_values,
                 },
                 "required": ["routine", "exercise", "name", "sets", "reps"],
@@ -208,6 +217,7 @@ def _build_write_tools() -> tuple[ToolDefinition, ...]:
                 "properties": {
                     "routine": routine_reference,
                     "exercise": exercise_reference,
+                    "position": exercise_position,
                 },
                 "required": ["routine", "exercise"],
             },

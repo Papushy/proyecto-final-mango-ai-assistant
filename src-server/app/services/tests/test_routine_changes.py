@@ -369,6 +369,55 @@ def test_ambiguous_exercise_name_returns_candidates():
     assert "Fondos" not in error
 
 
+def test_duplicate_exercise_names_need_position():
+    routine = RoutineDetail(
+        "lunes",
+        "Empuje",
+        (
+            RoutineExercise("Press banca", 4, 8, 60.0),
+            RoutineExercise("Fondos", 3, 10, None),
+            RoutineExercise("Press banca", 3, 10, 50.0),
+        ),
+    )
+
+    result, writer = handle(
+        DELETE_EXERCISE, {"routine": "lunes", "exercise": "Press banca"}, routine
+    )
+
+    assert writer.calls == []
+    assert result.proposed_change is None
+    assert "más de un ejercicio" in payload(result)["error"]
+
+
+def test_position_disambiguates_duplicate_exercise_names():
+    routine = RoutineDetail(
+        "lunes",
+        "Empuje",
+        (
+            RoutineExercise("Press banca", 4, 8, 60.0),
+            RoutineExercise("Fondos", 3, 10, None),
+            RoutineExercise("Press banca", 3, 10, 50.0),
+        ),
+    )
+
+    description = propose(
+        DELETE_EXERCISE,
+        {"routine": "lunes", "exercise": "Press banca", "position": 3},
+        routine,
+    )
+
+    assert "50" in description
+    result, writer = handle(
+        DELETE_EXERCISE,
+        {"routine": "lunes", "exercise": "Press banca", "position": 3},
+        routine,
+        confirmation=proposal_text(description),
+    )
+
+    assert writer.calls == [("delete_exercise", ("lunes", 3), {})]
+    assert result.applied_change is not None
+
+
 def test_exact_exercise_name_wins_over_partial_matches():
     routine = RoutineDetail(
         "lunes",

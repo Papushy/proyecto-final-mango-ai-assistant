@@ -316,12 +316,13 @@ def test_write_tool_definitions_have_the_documented_arguments():
         "edit_exercise": {
             "routine",
             "exercise",
+            "position",
             "name",
             "sets",
             "reps",
             "weight_kg",
         },
-        "delete_exercise": {"routine", "exercise"},
+        "delete_exercise": {"routine", "exercise", "position"},
     }
     for name, properties in expected.items():
         parameters = tools[name].parameters

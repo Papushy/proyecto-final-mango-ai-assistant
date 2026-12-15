@@ -8,8 +8,6 @@ from app.services.model.chat_model import ChatModel
 from app.services.model.training_reader import TrainingReader
 from app.services.model.training_writer import TrainingWriter
 from app.services.routine_changes import (
-    PROPOSAL_PREFIX,
-    PROPOSAL_REQUEST,
     WRITE_TOOLS,
     collapse_spaces,
     confirmation_for,

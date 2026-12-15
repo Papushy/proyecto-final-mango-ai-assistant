@@ -343,11 +343,33 @@ def _locate_routine(
     )
 
 
+def _optional_positive_int(arguments: Mapping[str, Any], key: str) -> int | None:
+    if key not in arguments or arguments[key] is None:
+        return None
+    return _parse_positive_int(arguments, key)
+
+
 def _locate_exercise(
     routine: RoutineDetail, arguments: Mapping[str, Any]
 ) -> tuple[int, RoutineExercise]:
-    reference = normalize_text(_parse_text(arguments, "exercise"))
     numbered = list(enumerate(routine.exercises, start=1))
+    position_arg = _optional_positive_int(arguments, "position")
+    reference = normalize_text(_parse_text(arguments, "exercise"))
+    if position_arg is not None:
+        if not 1 <= position_arg <= len(routine.exercises):
+            names = ", ".join(f"{position}. {e.name}" for position, e in numbered)
+            raise _InvalidArguments(
+                f"No hay ejercicio en la posición {position_arg}. Ejercicios: "
+                f"{names}. No propongas nada: pregunta al usuario cuál quiere"
+            )
+        exercise = routine.exercises[position_arg - 1]
+        if normalize_text(exercise.name) != reference:
+            raise _InvalidArguments(
+                f"En la posición {position_arg} está «{exercise.name}», que no "
+                "coincide con el nombre indicado. No propongas nada: pregunta "
+                "al usuario cuál quiere"
+            )
+        return position_arg, exercise
     matches = [
         (position, e) for position, e in numbered if normalize_text(e.name) == reference
     ]

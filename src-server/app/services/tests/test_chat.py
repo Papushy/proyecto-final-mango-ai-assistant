@@ -11,7 +11,6 @@ from app.services.chat import (
     MAX_TOOL_CALLS,
     NOTHING_SAVED,
     PROFESSIONAL_NOTICE,
-    PROPOSAL_PREFIX,
     SYSTEM_PROMPT,
     reply_to_chat,
 )
@@ -22,6 +21,7 @@ from app.services.data_model.training import RoutineDetail, RoutineExercise
 from app.services import routine_changes
 from app.services.routine_changes import (
     DELETE_EXERCISE,
+    PROPOSAL_PREFIX,
     SAVE_EXERCISE,
     SAVE_ROUTINE,
     WRITE_TOOLS,
@@ -242,7 +242,7 @@ def tool_results(model):
     return [m for m in model.calls[1] if m.role == "tool"]
 
 
-def proposal_text(reader, writer, call):
+def proposed_description(reader, writer, call):
     """Descripción que el servidor propone para una llamada, sin escribir."""
     model = FakeChatModel(ModelReply("", (call,)), ModelReply("texto"))
     reply = ask(model, reader, writer)
@@ -277,7 +277,7 @@ def test_pending_change_appends_proposal(reader, writer):
 
 
 def test_applied_change_appends_saved_notice(reader, writer):
-    description = proposal_text(reader, writer, save_call())
+    description = proposed_description(reader, writer, save_call())
     model = FakeChatModel(ModelReply("", (save_call(),)), ModelReply("Hecho."))
 
     reply = reply_to_chat(model, reader, writer, confirm(description), TODAY)
@@ -291,7 +291,7 @@ def test_applied_change_appends_saved_notice(reader, writer):
 
 
 def test_confirmation_without_write_appends_nothing_saved(reader, writer):
-    description = proposal_text(reader, writer, save_call())
+    description = proposed_description(reader, writer, save_call())
     model = FakeChatModel(ModelReply("Perfecto, ya está."))
 
     reply = reply_to_chat(model, reader, writer, confirm(description), TODAY)
@@ -301,7 +301,7 @@ def test_confirmation_without_write_appends_nothing_saved(reader, writer):
 
 
 def test_confirmation_with_read_call_only_says_nothing_saved(reader, writer):
-    description = proposal_text(reader, writer, save_call())
+    description = proposed_description(reader, writer, save_call())
     model = FakeChatModel(ModelReply("", (routine_call(),)), ModelReply("Mira."))
 
     reply = reply_to_chat(model, reader, writer, confirm(description), TODAY)
@@ -312,7 +312,7 @@ def test_confirmation_with_read_call_only_says_nothing_saved(reader, writer):
 def test_message_that_is_not_a_confirmation_never_says_nothing_saved(
     reader, writer
 ):
-    description = proposal_text(reader, writer, save_call())
+    description = proposed_description(reader, writer, save_call())
     history = confirm(description)[:-1] + [ChatMessage("user", "no")]
     model = FakeChatModel(ModelReply("", (save_call(),)), ModelReply("Vale."))
 
@@ -328,7 +328,7 @@ def test_rejection_does_not_delete_the_exercise(reader, writer, database_path):
         RoutineDetail("lunes", "Empuje", (RoutineExercise("Press banca", 4, 8, 60),)),
         replace=False,
     )
-    description = proposal_text(reader, writer, delete_exercise_call())
+    description = proposed_description(reader, writer, delete_exercise_call())
     history = confirm(description)[:-1] + [ChatMessage("user", "no")]
     model = FakeChatModel(
         ModelReply("", (delete_exercise_call(),)), ModelReply("Entendido.")
@@ -340,7 +340,7 @@ def test_rejection_does_not_delete_the_exercise(reader, writer, database_path):
 
 
 def test_confirmation_for_another_change_is_proposed_not_written(reader, writer):
-    description = proposal_text(reader, writer, save_call(name="Empuje"))
+    description = proposed_description(reader, writer, save_call(name="Empuje"))
     model = FakeChatModel(
         ModelReply("", (save_call(name="Otra"),)), ModelReply("Hecho.")
     )
@@ -366,7 +366,7 @@ def test_second_write_call_returns_error(reader, writer):
 
 
 def test_second_write_call_is_not_written_after_confirmation(reader, writer):
-    description = proposal_text(reader, writer, save_call(day="lunes"))
+    description = proposed_description(reader, writer, save_call(day="lunes"))
     calls = (save_call(day="lunes"), save_call(day="martes", name="Otra"))
     model = FakeChatModel(ModelReply("", calls), ModelReply("final"))
 
@@ -389,7 +389,7 @@ def test_read_calls_do_not_count_as_the_write_of_the_message(reader, writer):
 
 
 def test_store_error_after_confirmation_says_nothing_saved(reader, writer):
-    description = proposal_text(reader, writer, save_call())
+    description = proposed_description(reader, writer, save_call())
     # El día se ocupa entre la propuesta y la confirmación.
     writer.save_routine(RoutineDetail("lunes", "Otra", ()), replace=False)
     model = FakeChatModel(ModelReply("", (save_call(),)), ModelReply("final"))
@@ -402,7 +402,7 @@ def test_store_error_after_confirmation_says_nothing_saved(reader, writer):
 
 
 def test_model_copying_the_description_is_not_repeated(reader, writer):
-    description = proposal_text(reader, writer, save_call())
+    description = proposed_description(reader, writer, save_call())
     copied = f"{PROPOSAL_PREFIX}\n{description}\nResponde sí para confirmarlo o no para cancelarlo."
     model = FakeChatModel(ModelReply("", (save_call(),)), ModelReply(copied))
 
@@ -413,7 +413,7 @@ def test_model_copying_the_description_is_not_repeated(reader, writer):
 
 
 def test_model_copying_the_saved_notice_is_not_repeated(reader, writer):
-    description = proposal_text(reader, writer, save_call())
+    description = proposed_description(reader, writer, save_call())
     copied = f"Listo.\n\n{APPLIED_PREFIX}\n{description}"
     model = FakeChatModel(ModelReply("", (save_call(),)), ModelReply(copied))
 
@@ -423,7 +423,7 @@ def test_model_copying_the_saved_notice_is_not_repeated(reader, writer):
 
 
 def test_nothing_saved_notice_is_not_repeated_if_copied(reader, writer):
-    description = proposal_text(reader, writer, save_call())
+    description = proposed_description(reader, writer, save_call())
     model = FakeChatModel(ModelReply(f"Ok. {NOTHING_SAVED}"))
 
     reply = reply_to_chat(model, reader, writer, confirm(description), TODAY)
@@ -452,7 +452,7 @@ def test_system_prompt_allows_confirmed_changes(reader, writer):
 
 
 def test_confirmation_to_saved_notice_does_not_write_again(reader, writer):
-    description = proposal_text(reader, writer, save_call())
+    description = proposed_description(reader, writer, save_call())
     history = [
         ChatMessage("user", "guarda la rutina"),
         ChatMessage("assistant", f"{APPLIED_PREFIX}\n{description}"),
@@ -477,7 +477,7 @@ def test_confirmation_to_saved_notice_keeps_a_single_exercise(reader, writer):
         SAVE_EXERCISE,
         {"routine": "lunes", "name": "Fondos", "sets": 3, "reps": 10, "weight_kg": 0},
     )
-    description = proposal_text(reader, writer, call)
+    description = proposed_description(reader, writer, call)
     writer_model = FakeChatModel(ModelReply("", (call,)), ModelReply("Hecho."))
     reply_to_chat(
         writer_model, reader, writer, confirm(description), TODAY
@@ -522,7 +522,7 @@ def test_question_after_delete_proposal_does_not_delete(reader, writer):
         RoutineDetail("lunes", "Empuje", (RoutineExercise("Press banca", 4, 8, 60),)),
         replace=False,
     )
-    description = proposal_text(reader, writer, delete_exercise_call())
+    description = proposed_description(reader, writer, delete_exercise_call())
     history = confirm(description)[:-1] + [
         ChatMessage("user", "Si lo borro, ¿puedo recuperarlo después?")
     ]
@@ -538,7 +538,7 @@ def test_question_after_delete_proposal_does_not_delete(reader, writer):
 
 
 def test_model_copy_with_other_spacing_is_not_repeated(reader, writer):
-    description = proposal_text(reader, writer, save_call())
+    description = proposed_description(reader, writer, save_call())
     copied = routine_changes.proposal_text(description).replace(" ", "  ").replace(
         "\n", " \n\n"
     )
@@ -563,7 +563,7 @@ def test_model_copy_with_other_spacing_is_not_repeated(reader, writer):
 
 
 def test_model_copy_with_other_case_gets_the_server_proposal(reader, writer):
-    description = proposal_text(reader, writer, save_call())
+    description = proposed_description(reader, writer, save_call())
     copied = routine_changes.proposal_text(description.replace("Empuje", "EMPUJE"))
     copied = copied.replace("Press banca", "PRESS BANCA").lower()
     model = FakeChatModel(ModelReply("", (save_call(),)), ModelReply(copied))
@@ -595,7 +595,7 @@ def test_resent_exercise_confirmation_does_not_save_twice(reader, writer):
         SAVE_EXERCISE,
         {"routine": "lunes", "name": "Fondos", "sets": 3, "reps": 10, "weight_kg": 0},
     )
-    description = proposal_text(reader, writer, call)
+    description = proposed_description(reader, writer, call)
     assert "ejercicio 2 de la rutina" in description
     history = confirm(description)
 

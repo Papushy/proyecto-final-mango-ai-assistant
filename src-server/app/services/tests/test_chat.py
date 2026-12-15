@@ -535,3 +535,82 @@ def test_question_after_delete_proposal_does_not_delete(reader, writer):
     assert len(reader.get_routine_for_weekday("lunes").exercises) == 1
     assert NOTHING_SAVED not in reply.content
     assert PROPOSAL_PREFIX in reply.content
+
+
+def test_model_copy_with_other_spacing_is_not_repeated(reader, writer):
+    description = proposal_text(reader, writer, save_call())
+    copied = routine_changes.proposal_text(description).replace(" ", "  ").replace(
+        "\n", " \n\n"
+    )
+    model = FakeChatModel(ModelReply("", (save_call(),)), ModelReply(copied))
+
+    reply = ask(model, reader, writer)
+
+    assert reply.content == copied
+    assert " ".join(reply.content.split()).count("Press banca") == 1
+
+    history = [
+        ChatMessage("user", "guarda la rutina"),
+        ChatMessage("assistant", reply.content),
+        ChatMessage("user", "sí"),
+    ]
+    confirm_model = FakeChatModel(ModelReply("", (save_call(),)), ModelReply("Hecho."))
+
+    confirmed = reply_to_chat(confirm_model, reader, writer, history, TODAY)
+
+    assert reader.get_routine_for_weekday("lunes").name == "Empuje"
+    assert APPLIED_PREFIX in confirmed.content
+
+
+def test_model_copy_with_other_case_gets_the_server_proposal(reader, writer):
+    description = proposal_text(reader, writer, save_call())
+    copied = routine_changes.proposal_text(description.replace("Empuje", "EMPUJE"))
+    copied = copied.replace("Press banca", "PRESS BANCA").lower()
+    model = FakeChatModel(ModelReply("", (save_call(),)), ModelReply(copied))
+
+    reply = ask(model, reader, writer)
+
+    assert reply.content.startswith(copied)
+    assert routine_changes.proposal_text(description) in reply.content
+    assert reader.get_routine_for_weekday("lunes") is None
+
+    history = [
+        ChatMessage("user", "guarda la rutina"),
+        ChatMessage("assistant", reply.content),
+        ChatMessage("user", "sí"),
+    ]
+    confirm_model = FakeChatModel(ModelReply("", (save_call(),)), ModelReply("Hecho."))
+
+    reply_to_chat(confirm_model, reader, writer, history, TODAY)
+
+    assert reader.get_routine_for_weekday("lunes").name == "Empuje"
+
+
+def test_resent_exercise_confirmation_does_not_save_twice(reader, writer):
+    writer.save_routine(
+        RoutineDetail("lunes", "Empuje", (RoutineExercise("Press banca", 4, 8, 60),)),
+        replace=False,
+    )
+    call = ToolCall(
+        SAVE_EXERCISE,
+        {"routine": "lunes", "name": "Fondos", "sets": 3, "reps": 10, "weight_kg": 0},
+    )
+    description = proposal_text(reader, writer, call)
+    assert "ejercicio 2 de la rutina" in description
+    history = confirm(description)
+
+    first = reply_to_chat(
+        FakeChatModel(ModelReply("", (call,)), ModelReply("Hecho.")),
+        reader, writer, history, TODAY,
+    )
+    second = reply_to_chat(
+        FakeChatModel(ModelReply("", (call,)), ModelReply("Hecho.")),
+        reader, writer, history, TODAY,
+    )
+
+    assert APPLIED_PREFIX in first.content
+    names = [e.name for e in reader.get_routine_for_weekday("lunes").exercises]
+    assert names.count("Fondos") == 1
+    assert APPLIED_PREFIX not in second.content
+    assert PROPOSAL_PREFIX in second.content
+    assert "ejercicio 3 de la rutina" in second.content

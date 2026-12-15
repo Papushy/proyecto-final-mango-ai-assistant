@@ -817,6 +817,17 @@ def test_saved_change_is_logged_without_values(database_path, caplog):
         assert text not in caplog.text
 
 
+class RaisingWriter:
+    """Escritor doble: anota la llamada y falla al escribir, como una base bloqueada."""
+
+    def __init__(self):
+        self.calls = []
+
+    def save_routine(self, routine, *, replace):
+        self.calls.append((routine, replace))
+        raise sqlite3.OperationalError("database is locked")
+
+
 def test_write_to_a_locked_database_returns_500_without_text(
     database_path, caplog
 ):
@@ -824,25 +835,52 @@ def test_write_to_a_locked_database_returns_500_without_text(
     final = ollama.Message(role="assistant", content="Listo.")
     client, _ = scripted_chat(database_path, save, final, save, final)
     content = proposed_text(post(client, [user(SECRET_TEXT)]))
-    blocker = sqlite3.connect(database_path, timeout=0)
-    blocker.execute("BEGIN EXCLUSIVE")
     app = create_app(
         chat_model=OllamaChatModel("m", ScriptedClient(save, final)),
         database_path=database_path,
         today=lambda: MONDAY,
     )
+    failing = RaisingWriter()
+    app.state.training_writer = failing
     locked = TestClient(app, raise_server_exceptions=False)
     history = [user(SECRET_TEXT), assistant(content), user("sí")]
 
-    try:
-        with caplog.at_level(logging.DEBUG):
-            response = post(locked, history)
-    finally:
-        blocker.rollback()
-        blocker.close()
+    with caplog.at_level(logging.DEBUG):
+        response = post(locked, history)
 
     assert response.status_code == 500
+    assert len(failing.calls) == 1
+    assert failing.calls[0][0].name == "Pierna"
     assert SECRET_TEXT not in response.text
     assert "Pierna" not in response.text
     assert SECRET_TEXT not in caplog.text
     assert stored_routines(database_path) == ([], [])
+
+
+@pytest.fixture
+def app_logger():
+    logger = logging.getLogger("app")
+    saved = (logger.level, list(logger.handlers))
+    logger.handlers.clear()
+    yield logger
+    logger.setLevel(saved[0])
+    logger.handlers[:] = saved[1]
+
+
+def test_saved_change_reaches_stderr_without_values(
+    database_path, app_logger, capsys
+):
+    save = tool_message("save_routine", ROUTINE_ARGUMENTS)
+    final = ollama.Message(role="assistant", content="Listo.")
+    client, _ = scripted_chat(database_path, save, final, save, final)
+    content = proposed_text(post(client, [user("rutina")]))
+    capsys.readouterr()
+
+    response = post(client, [user("rutina"), assistant(content), user("sí")])
+
+    assert response.status_code == 200
+    assert "Cambio guardado" in proposed_text(response)
+    err = capsys.readouterr().err
+    assert "save_routine" in err
+    for text in ("Pierna", "jueves", "Sentadilla", "Zancadas", "80", "4"):
+        assert text not in err

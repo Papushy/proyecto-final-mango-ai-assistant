@@ -881,11 +881,26 @@ def test_confirmation_for_needs_a_previous_proposal(previous):
     assert confirmation_for(messages) is None
 
 
-def test_confirmation_for_normalizes_the_proposal_prefix():
+def test_confirmation_for_needs_the_exact_proposal_prefix():
     previous = f"Hola.\n{PROPOSAL_PREFIX.upper()}\nBorrar la rutina."
     messages = [ChatMessage("assistant", previous), ChatMessage("user", "sí")]
 
+    assert confirmation_for(messages) is None
+
+
+def test_confirmation_for_ignores_spacing_in_the_proposal_prefix():
+    spaced = PROPOSAL_PREFIX.replace(" ", "  \n ")
+    previous = f"Hola.\n  {spaced}\nBorrar la rutina.  "
+    messages = [ChatMessage("assistant", previous), ChatMessage("user", "sí")]
+
     assert confirmation_for(messages) == previous
+
+
+@pytest.mark.parametrize("answer", ["SÍ", "Sí.", "¡Sí!"])
+def test_user_confirmation_stays_normalized(answer):
+    messages = [ChatMessage("assistant", PROPOSAL), ChatMessage("user", answer)]
+
+    assert confirmation_for(messages) == PROPOSAL
 
 
 @pytest.mark.parametrize(
@@ -910,3 +925,77 @@ def test_proposal_text_wraps_the_description():
 
     assert text.startswith(PROPOSAL_PREFIX)
     assert "\nBorrar X\n" in text
+
+
+PIERNA = {"day": "lunes", "name": "Pierna", "exercises": NEW_EXERCISES}
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["PIERNA", "Piérna", "Pierna 💪"],
+    ids=["mayusculas", "tilde_anadida", "emoji_anadido"],
+)
+def test_confirmation_needs_the_exact_proposal_text(name):
+    description = propose(SAVE_ROUTINE, PIERNA)
+
+    result, writer = handle(
+        SAVE_ROUTINE,
+        {**PIERNA, "name": name},
+        confirmation=proposal_text(description),
+    )
+
+    assert writer.calls == []
+    assert result.applied_change is None
+    assert result.proposed_change
+    assert name in result.proposed_change
+    assert payload(result)["estado"] == "pendiente_de_confirmacion"
+
+
+def test_confirmation_ignores_spacing_of_the_proposal():
+    description = propose(SAVE_ROUTINE, PIERNA)
+    respaced = "  " + proposal_text(description).replace(" ", "  ").replace(
+        "\n", " \n\n "
+    )
+
+    result, writer = handle(SAVE_ROUTINE, PIERNA, confirmation=respaced)
+
+    assert len(writer.calls) == 1
+    assert result.applied_change == description
+
+
+def test_merged_exercises_after_confirmation_are_a_new_proposal():
+    description = propose(SAVE_ROUTINE, PIERNA)
+    merged = {
+        **PIERNA,
+        "exercises": [
+            {"name": "Sentadilla Plancha", "sets": 4, "reps": 6, "weight_kg": 80}
+        ],
+    }
+
+    result, writer = handle(
+        SAVE_ROUTINE, merged, confirmation=proposal_text(description)
+    )
+
+    assert writer.calls == []
+    assert result.applied_change is None
+    assert result.proposed_change and result.proposed_change != description
+
+
+def test_save_exercise_description_names_the_new_position():
+    arguments = {"routine": "lunes", "name": "Curl", "sets": 3, "reps": 12, "weight_kg": 15}
+    routine = monday_routine()
+    longer = RoutineDetail(
+        "lunes", "Empuje", (*routine.exercises, RoutineExercise("Curl", 3, 12, 15))
+    )
+
+    first = propose(SAVE_EXERCISE, arguments, routine)
+    second = propose(SAVE_EXERCISE, arguments, longer)
+
+    assert "ejercicio 4 de la rutina" in first
+    assert "ejercicio 5 de la rutina" in second
+    # CB-02: la posición cambió y la confirmación ya no coincide.
+    result, writer = handle(
+        SAVE_EXERCISE, arguments, longer, confirmation=proposal_text(first)
+    )
+    assert writer.calls == []
+    assert result.proposed_change == second

@@ -1,3 +1,4 @@
+import logging
 import sqlite3
 from datetime import date
 
@@ -205,3 +206,47 @@ def test_create_app_wires_writer(tmp_path):
     assert app.state.training_reader.get_routine_for_weekday("lunes") == RoutineDetail(
         "lunes", "Empuje", ()
     )
+
+
+@pytest.fixture
+def restored_loggers():
+    root = logging.getLogger()
+    app_logger = logging.getLogger("app")
+    saved = (
+        root.level,
+        list(root.handlers),
+        app_logger.level,
+        list(app_logger.handlers),
+    )
+    yield app_logger
+    root.setLevel(saved[0])
+    root.handlers[:] = saved[1]
+    app_logger.setLevel(saved[2])
+    app_logger.handlers[:] = saved[3]
+
+
+def test_create_app_configures_only_the_app_logger(restored_loggers):
+    root = logging.getLogger()
+    httpx_logger = logging.getLogger("httpx")
+    httpx_level = httpx_logger.level
+    httpx_handlers = list(httpx_logger.handlers)
+    restored_loggers.handlers.clear()
+    root_state = (root.level, list(root.handlers))
+
+    application.create_app(chat_model=object())
+    application.create_app(chat_model=object())
+
+    assert restored_loggers.level == logging.INFO
+    assert len(restored_loggers.handlers) == 1
+    assert isinstance(restored_loggers.handlers[0], logging.StreamHandler)
+    assert (root.level, root.handlers) == root_state
+    assert (httpx_logger.level, httpx_logger.handlers) == (httpx_level, httpx_handlers)
+
+
+def test_create_app_respects_a_handler_already_on_the_app_logger(restored_loggers):
+    own = logging.NullHandler()
+    restored_loggers.handlers[:] = [own]
+
+    application.create_app(chat_model=object())
+
+    assert restored_loggers.handlers == [own]

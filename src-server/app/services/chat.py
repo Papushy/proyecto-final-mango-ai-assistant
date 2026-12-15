@@ -11,8 +11,8 @@ from app.services.routine_changes import (
     PROPOSAL_PREFIX,
     PROPOSAL_REQUEST,
     WRITE_TOOLS,
+    collapse_spaces,
     confirmation_for,
-    normalize_text,
     proposal_text,
     rejected_write_result,
 )
@@ -125,6 +125,6 @@ def _add_notices(
     elif confirmation is not None:
         notices.append(NOTHING_SAVED)
     for notice in notices:
-        if normalize_text(notice) not in normalize_text(content):
+        if collapse_spaces(notice) not in collapse_spaces(content):
             content = f"{content}\n\n{notice}"
     return content

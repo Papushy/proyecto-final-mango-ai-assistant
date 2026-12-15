@@ -73,6 +73,11 @@ def normalize_text(text: str) -> str:
     return re.sub(r"[\W_]+", " ", plain).strip()
 
 
+def collapse_spaces(text: str) -> str:
+    # Solo se ignoran los espacios y saltos de línea; el resto del texto cuenta.
+    return " ".join(text.split())
+
+
 def confirmation_for(messages: Sequence[ChatMessage]) -> str | None:
     """Devuelve el mensaje del asistente confirmado por el último del usuario."""
     if len(messages) < 2:
@@ -90,7 +95,7 @@ def confirmation_for(messages: Sequence[ChatMessage]) -> str | None:
     for confirmation in CONFIRMATIONS:
         if words == confirmation or words.startswith(f"{confirmation} "):
             # Sin una propuesta del servidor no hay nada que confirmar.
-            if normalize_text(PROPOSAL_PREFIX) not in normalize_text(
+            if collapse_spaces(PROPOSAL_PREFIX) not in collapse_spaces(
                 previous.content
             ):
                 return None
@@ -140,9 +145,9 @@ def handle_change(
         return _error_result(str(error))
 
     description, apply_change = change
-    confirmed = confirmation is not None and normalize_text(
+    confirmed = confirmation is not None and collapse_spaces(
         proposal_text(description)
-    ) in normalize_text(confirmation)
+    ) in collapse_spaces(confirmation)
     if not confirmed:
         return _to_result(
             {
@@ -266,7 +271,8 @@ def _plan_save_exercise(reader, arguments, today_weekday):
     description = (
         f"Guardar al final de la rutina «{routine.name}» del "
         f"{_day_label(routine.weekday)} el ejercicio "
-        f"{describe_exercise(exercise)}"
+        f"{describe_exercise(exercise)}, que será el ejercicio "
+        f"{len(routine.exercises) + 1} de la rutina"
     )
     return description, lambda writer: writer.save_exercise(
         routine.weekday, exercise

@@ -1,3 +1,4 @@
+import logging
 import os
 from collections.abc import AsyncIterator, Callable, Mapping
 from contextlib import asynccontextmanager
@@ -30,6 +31,19 @@ def model_from_environment(environ: Mapping[str, str]) -> str:
     return model
 
 
+def _configure_logging() -> None:
+    # Solo el logger "app": basicConfig activaría también el INFO de httpx y de
+    # otras librerías. Un handler ya puesto se respeta.
+    logger = logging.getLogger("app")
+    logger.setLevel(logging.INFO)
+    if not logger.handlers:
+        handler = logging.StreamHandler()
+        handler.setFormatter(
+            logging.Formatter("%(levelname)s:     %(name)s - %(message)s")
+        )
+        logger.addHandler(handler)
+
+
 def create_app(
     chat_model: ChatModel | None = None,
     database_path: Path = DATABASE_PATH,
@@ -48,6 +62,7 @@ def create_app(
         initialize_database(database_path)
         yield
 
+    _configure_logging()
     app = FastAPI(lifespan=lifespan)
     app.state.chat_model = chat_model
     app.state.training_reader = SqliteTrainingReader(database_path)

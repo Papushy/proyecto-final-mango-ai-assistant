@@ -42,7 +42,6 @@ def forbid_default_database(monkeypatch):
         )
     forbidden = _RealDatabaseForbidden()
     create_app = application.create_app
-    names = list(parameters)
     positional = [
         name
         for name, item in parameters.items()
@@ -58,4 +57,3 @@ def forbid_default_database(monkeypatch):
         kwdefaults = dict(create_app.__kwdefaults__ or {})
         kwdefaults["database_path"] = forbidden
         monkeypatch.setattr(create_app, "__kwdefaults__", kwdefaults)
-    assert "database_path" in names

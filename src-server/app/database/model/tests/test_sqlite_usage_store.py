@@ -16,7 +16,13 @@ def path(tmp_path):
 
 
 def test_accumulates_usage_per_chat_and_in_total(path):
-    clock = iter(["2026-12-15T10:00:00+00:00", "2026-12-15T11:00:00+00:00"] * 3)
+    clock = iter(
+        [
+            "2026-12-15T10:00:00+00:00",
+            "2026-12-15T11:00:00+00:00",
+            "2026-12-15T12:00:00+00:00",
+        ]
+    )
     store = SqliteUsageStore(path, now=lambda: next(clock))
 
     store.record(CHAT_A, TokenUsage(100, 20, 1))
@@ -29,7 +35,7 @@ def test_accumulates_usage_per_chat_and_in_total(path):
     summary = store.get_summary()
     assert summary.total == TokenUsage(157, 33, 4)
     assert summary.chat_count == 2
-    assert [item.chat_id for item in store.get_chat_usages()] == [CHAT_A, CHAT_B]
+    assert [item.chat_id for item in store.get_chat_usages()] == [CHAT_B, CHAT_A]
 
 
 def test_usage_survives_a_new_store_instance(path):
@@ -56,10 +62,10 @@ def test_chats_updated_in_the_same_second_are_listed_most_recent_first(path):
     )
     store = SqliteUsageStore(path, now=lambda: next(clock))
 
-    store.record(CHAT_B, TokenUsage(1, 1, 1))
     store.record(CHAT_A, TokenUsage(1, 1, 1))
+    store.record(CHAT_B, TokenUsage(1, 1, 1))
 
-    assert [item.chat_id for item in store.get_chat_usages()] == [CHAT_A, CHAT_B]
+    assert [item.chat_id for item in store.get_chat_usages()] == [CHAT_B, CHAT_A]
 
 
 def test_default_updated_at_includes_microseconds(path):

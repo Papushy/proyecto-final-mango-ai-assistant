@@ -3,6 +3,7 @@ import logging
 import sqlite3
 import traceback
 from datetime import date
+from uuid import UUID
 
 import httpx
 import ollama
@@ -145,7 +146,9 @@ def test_chat_returns_model_reply(client):
     response = post(client, [user("¿Cómo hago una sentadilla?")])
 
     assert response.status_code == 200
-    assert response.json() == {
+    body = response.json()
+    assert UUID(body.pop("chat_id"))
+    assert body == {
         "message": {"role": "assistant", "content": "respuesta del doble"}
     }
 
@@ -452,9 +455,9 @@ def test_invalid_tool_call_still_returns_200(database_path, call):
     response = post(tool_client(model, database_path), [user("hola")])
 
     assert response.status_code == 200
-    assert response.json() == {
-        "message": {"role": "assistant", "content": "final"}
-    }
+    body = response.json()
+    assert UUID(body.pop("chat_id"))
+    assert body == {"message": {"role": "assistant", "content": "final"}}
     result = model.calls[1][-1]
     assert result.role == "tool"
     assert set(json.loads(result.content)) == {"error"}
@@ -475,7 +478,9 @@ def test_tool_arguments_not_in_response_or_logs(database_path, caplog):
         response = post(test_client, [user(SECRET_TEXT)])
 
     assert response.status_code == 200
-    assert response.json() == {
+    body = response.json()
+    assert UUID(body.pop("chat_id"))
+    assert body == {
         "message": {
             "role": "assistant",
             "content": f"final\n\n{PROFESSIONAL_NOTICE}",

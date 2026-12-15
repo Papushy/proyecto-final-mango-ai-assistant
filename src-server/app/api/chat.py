@@ -1,4 +1,7 @@
+import logging
+import sqlite3
 from datetime import date
+from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
@@ -9,13 +12,16 @@ from app.api.dependencies import (
     get_today,
     get_training_reader,
     get_training_writer,
+    get_usage_store,
 )
 from app.api.model.chat import ChatRequest, ChatResponse, MessageIn, MessageOut
 from app.services.chat import reply_to_chat
 from app.services.data_model.chat_message import ChatMessage
 from app.services.model.chat_model import ChatModel
+from app.services.model.metered_chat_model import MeteredChatModel
 from app.services.model.training_reader import TrainingReader
 from app.services.model.training_writer import TrainingWriter
+from app.services.model.usage_store import UsageStore
 from app.services.model.errors import (
     ModelNotFoundError,
     ModelUnavailableError,
@@ -24,6 +30,7 @@ from app.services.model.errors import (
 MAX_MESSAGES = 50
 CONVERSATION_LIMIT_CODE = "conversation_limit"
 
+logger = logging.getLogger(__name__)
 router = APIRouter()
 
 
@@ -38,6 +45,7 @@ def chat(
     training_reader: TrainingReader = Depends(get_training_reader),
     training_writer: TrainingWriter = Depends(get_training_writer),
     today: date = Depends(get_today),
+    usage_store: UsageStore = Depends(get_usage_store),
 ):
     if len(body.messages) > MAX_MESSAGES:
         return JSONResponse(
@@ -53,9 +61,11 @@ def chat(
     messages = [
         ChatMessage(message.role, message.content) for message in body.messages
     ]
+    chat_id = body.chat_id or uuid4()
+    metered_model = MeteredChatModel(chat_model)
     try:
         reply = reply_to_chat(
-            chat_model, training_reader, training_writer, messages, today
+            metered_model, training_reader, training_writer, messages, today
         )
     except ModelUnavailableError as error:
         raise HTTPException(
@@ -78,7 +88,25 @@ def chat(
                 "Usa un modelo que las admita y vuelve a arrancar el servidor."
             ),
         ) from error
-    return ChatResponse(message=MessageOut(role=reply.role, content=reply.content))
+    finally:
+        _record_usage(usage_store, str(chat_id), metered_model)
+    return ChatResponse(
+        message=MessageOut(role=reply.role, content=reply.content),
+        chat_id=chat_id,
+    )
+
+
+def _record_usage(
+    usage_store: UsageStore, chat_id: str, metered_model: MeteredChatModel
+) -> None:
+    # El consumo se guarda aunque la respuesta falle a medias, pero medirlo no
+    # puede tumbar el chat. Solo se registra el tipo de error, sin su texto.
+    if metered_model.usage.calls == 0:
+        return
+    try:
+        usage_store.record(chat_id, metered_model.usage)
+    except (sqlite3.Error, OSError) as error:
+        logger.warning("No se pudo guardar el consumo de tokens: %s", type(error).__name__)
 
 
 def validation_error_handler(

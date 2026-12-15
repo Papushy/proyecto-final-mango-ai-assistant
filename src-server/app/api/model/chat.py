@@ -1,4 +1,5 @@
 from typing import Literal
+from uuid import UUID
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -9,6 +10,8 @@ class MessageIn(BaseModel):
 
 
 class ChatRequest(BaseModel):
+    # Sin chat_id el servidor abre un chat nuevo y devuelve su identificador.
+    chat_id: UUID | None = None
     messages: list[MessageIn] = Field(min_length=1)
 
     @field_validator("messages")
@@ -26,3 +29,4 @@ class MessageOut(BaseModel):
 
 class ChatResponse(BaseModel):
     message: MessageOut
+    chat_id: UUID

@@ -63,6 +63,7 @@ def test_schemas_create_all_tables_with_their_columns(connection):
             "catalogo_articulaciones",
             "catalogo_ejercicios",
             "catalogo_grupos_secundarios",
+            "consumo_chats",
             "ejercicios",
             "rutinas",
         ]

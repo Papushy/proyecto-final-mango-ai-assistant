@@ -3,6 +3,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from app.services.data_model.chat_message import ToolCall
+from app.services.data_model.token_usage import TokenUsage
 
 
 @dataclass(frozen=True)
@@ -16,6 +17,7 @@ class ToolDefinition:
 class ModelReply:
     content: str
     tool_calls: tuple[ToolCall, ...] = ()
+    usage: TokenUsage = TokenUsage()
 
 
 @dataclass(frozen=True)

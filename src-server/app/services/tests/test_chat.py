@@ -19,7 +19,13 @@ from app.services.chat_tools import GET_CATALOG_EXERCISES, GET_ROUTINE_FOR_DAY
 from app.services.data_model.chat_message import ChatMessage, ToolCall
 from app.services.data_model.model_reply import ModelReply
 from app.services.data_model.training import RoutineDetail, RoutineExercise
-from app.services.routine_changes import DELETE_EXERCISE, SAVE_ROUTINE, WRITE_TOOLS
+from app.services import routine_changes
+from app.services.routine_changes import (
+    DELETE_EXERCISE,
+    SAVE_EXERCISE,
+    SAVE_ROUTINE,
+    WRITE_TOOLS,
+)
 from app.services.model.errors import ModelNotFoundError, ModelUnavailableError
 
 
@@ -246,7 +252,7 @@ def proposal_text(reader, writer, call):
 def confirm(description):
     return [
         ChatMessage("user", "guarda la rutina"),
-        ChatMessage("assistant", f"{PROPOSAL_PREFIX}\n{description}"),
+        ChatMessage("assistant", routine_changes.proposal_text(description)),
         ChatMessage("user", "sí"),
     ]
 
@@ -443,3 +449,89 @@ def test_system_prompt_allows_confirmed_changes(reader, writer):
         *WRITE_TOOLS,
     }
     assert len(model.tools[0]) == 8
+
+
+def test_confirmation_to_saved_notice_does_not_write_again(reader, writer):
+    description = proposal_text(reader, writer, save_call())
+    history = [
+        ChatMessage("user", "guarda la rutina"),
+        ChatMessage("assistant", f"{APPLIED_PREFIX}\n{description}"),
+        ChatMessage("user", "vale, gracias"),
+    ]
+    model = FakeChatModel(ModelReply("", (save_call(),)), ModelReply("De nada."))
+
+    reply = reply_to_chat(model, reader, writer, history, TODAY)
+
+    assert reader.get_routine_for_weekday("lunes") is None
+    assert PROPOSAL_PREFIX in reply.content and description in reply.content
+    assert NOTHING_SAVED not in reply.content
+    assert APPLIED_PREFIX not in reply.content
+
+
+def test_confirmation_to_saved_notice_keeps_a_single_exercise(reader, writer):
+    writer.save_routine(
+        RoutineDetail("lunes", "Empuje", (RoutineExercise("Press banca", 4, 8, 60),)),
+        replace=False,
+    )
+    call = ToolCall(
+        SAVE_EXERCISE,
+        {"routine": "lunes", "name": "Fondos", "sets": 3, "reps": 10, "weight_kg": 0},
+    )
+    description = proposal_text(reader, writer, call)
+    writer_model = FakeChatModel(ModelReply("", (call,)), ModelReply("Hecho."))
+    reply_to_chat(
+        writer_model, reader, writer, confirm(description), TODAY
+    )
+    history = [
+        ChatMessage("user", "añade fondos"),
+        ChatMessage("assistant", f"{APPLIED_PREFIX}\n{description}"),
+        ChatMessage("user", "vale, gracias"),
+    ]
+    model = FakeChatModel(ModelReply("", (call,)), ModelReply("De nada."))
+
+    reply = reply_to_chat(model, reader, writer, history, TODAY)
+
+    names = [e.name for e in reader.get_routine_for_weekday("lunes").exercises]
+    assert names.count("Fondos") == 1
+    assert NOTHING_SAVED not in reply.content
+
+
+@pytest.mark.parametrize(
+    "previous",
+    ["¿Quieres que guarde la rutina?", f"{APPLIED_PREFIX}\nSe ha guardado algo."],
+    ids=["pregunta_del_modelo", "aviso_de_guardado"],
+)
+def test_confirmation_without_proposal_never_says_nothing_saved(
+    reader, writer, previous
+):
+    history = [
+        ChatMessage("user", "hola"),
+        ChatMessage("assistant", previous),
+        ChatMessage("user", "sí"),
+    ]
+    model = FakeChatModel(ModelReply("Entendido."))
+
+    reply = reply_to_chat(model, reader, writer, history, TODAY)
+
+    assert reply.content == "Entendido."
+    assert NOTHING_SAVED not in reply.content
+
+
+def test_question_after_delete_proposal_does_not_delete(reader, writer):
+    writer.save_routine(
+        RoutineDetail("lunes", "Empuje", (RoutineExercise("Press banca", 4, 8, 60),)),
+        replace=False,
+    )
+    description = proposal_text(reader, writer, delete_exercise_call())
+    history = confirm(description)[:-1] + [
+        ChatMessage("user", "Si lo borro, ¿puedo recuperarlo después?")
+    ]
+    model = FakeChatModel(
+        ModelReply("", (delete_exercise_call(),)), ModelReply("Sí se puede.")
+    )
+
+    reply = reply_to_chat(model, reader, writer, history, TODAY)
+
+    assert len(reader.get_routine_for_weekday("lunes").exercises) == 1
+    assert NOTHING_SAVED not in reply.content
+    assert PROPOSAL_PREFIX in reply.content

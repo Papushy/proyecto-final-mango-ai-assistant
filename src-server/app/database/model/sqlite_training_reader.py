@@ -5,23 +5,13 @@ from pathlib import Path
 
 from app.database.dao import exercise_catalog, exercises, routines
 from app.services.data_model.training import (
+    WEEKDAYS,
     CatalogExerciseSummary,
     CatalogFilters,
     RoutineDetail,
     RoutineExercise,
 )
 from app.services.model.training_reader import TrainingReader
-
-
-_WEEKDAY_ORDER = (
-    "lunes",
-    "martes",
-    "miercoles",
-    "jueves",
-    "viernes",
-    "sabado",
-    "domingo",
-)
 
 
 class SqliteTrainingReader(TrainingReader):
@@ -64,7 +54,7 @@ class SqliteTrainingReader(TrainingReader):
                 )
                 for routine in rows
             ]
-        return sorted(details, key=lambda detail: _WEEKDAY_ORDER.index(detail.weekday))
+        return sorted(details, key=lambda detail: WEEKDAYS.index(detail.weekday))
 
     def get_catalog_exercises(
         self,

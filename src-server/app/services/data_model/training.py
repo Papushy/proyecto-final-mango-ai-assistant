@@ -1,5 +1,16 @@
 from dataclasses import dataclass
 
+# En el orden de date.weekday().
+WEEKDAYS = (
+    "lunes",
+    "martes",
+    "miercoles",
+    "jueves",
+    "viernes",
+    "sabado",
+    "domingo",
+)
+
 
 @dataclass(frozen=True)
 class RoutineExercise:

@@ -8,9 +8,12 @@ from app.services.model.chat_model import ChatModel
 from app.services.model.training_reader import TrainingReader
 from app.services.model.training_writer import TrainingWriter
 from app.services.routine_changes import (
+    PROPOSAL_PREFIX,
+    PROPOSAL_REQUEST,
     WRITE_TOOLS,
     confirmation_for,
     normalize_text,
+    proposal_text,
     rejected_write_result,
 )
 
@@ -50,8 +53,6 @@ PROFESSIONAL_NOTICE = (
     "Aviso: antes de entrenar con molestias en una articulación, consulta a un "
     "profesional."
 )
-PROPOSAL_PREFIX = "Cambio propuesto (todavía no está guardado):"
-PROPOSAL_REQUEST = "Responde sí para confirmarlo o no para cancelarlo."
 APPLIED_PREFIX = "Cambio guardado:"
 NOTHING_SAVED = "No se ha guardado nada."
 MAX_TOOL_CALLS = 4
@@ -118,7 +119,7 @@ def _add_notices(
     applied = next((r.applied_change for r in results if r.applied_change), None)
     notices = []
     if proposed:
-        notices.append(f"{PROPOSAL_PREFIX}\n{proposed}\n{PROPOSAL_REQUEST}")
+        notices.append(proposal_text(proposed))
     if applied:
         notices.append(f"{APPLIED_PREFIX}\n{applied}")
     elif confirmation is not None:

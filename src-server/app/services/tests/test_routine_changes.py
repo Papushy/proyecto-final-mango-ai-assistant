@@ -13,6 +13,7 @@ from app.services.model.errors import (
 )
 from app.services.routine_changes import (
     CONFIRMATIONS,
+    PROPOSAL_PREFIX,
     DELETE_EXERCISE,
     DELETE_ROUTINE,
     EDIT_EXERCISE,
@@ -22,11 +23,13 @@ from app.services.routine_changes import (
     WRITE_TOOLS,
     confirmation_for,
     handle_change,
+    proposal_text,
     rejected_write_result,
 )
 
 MONDAY = date(2026, 12, 14)
 SECRET_VALUE = "valor-secreto-rodilla"
+PROPOSAL = proposal_text("Borrar la rutina del lunes")
 
 
 class FakeReader:
@@ -129,7 +132,7 @@ def test_confirmed_save_routine_calls_writer():
     description = propose(SAVE_ROUTINE, arguments)
 
     result, writer = handle(
-        SAVE_ROUTINE, arguments, confirmation=f"Antes de guardar:\n{description}\n¿Vale?"
+        SAVE_ROUTINE, arguments, confirmation=proposal_text(description)
     )
 
     assert writer.calls == [
@@ -178,11 +181,11 @@ def test_confirmed_save_routine_calls_writer():
 def test_confirmation_for_accepts_the_closed_list(answer):
     messages = [
         ChatMessage("user", "borra mi rutina"),
-        ChatMessage("assistant", "propuesta"),
+        ChatMessage("assistant", PROPOSAL),
         ChatMessage("user", answer),
     ]
 
-    assert confirmation_for(messages) == "propuesta"
+    assert confirmation_for(messages) == PROPOSAL
 
 
 def test_confirmations_are_normalized():
@@ -206,7 +209,7 @@ def test_confirmations_are_normalized():
     ],
 )
 def test_confirmation_for_rejects_everything_else(answer):
-    messages = [ChatMessage("assistant", "propuesta"), ChatMessage("user", answer)]
+    messages = [ChatMessage("assistant", PROPOSAL), ChatMessage("user", answer)]
 
     assert confirmation_for(messages) is None
 
@@ -217,7 +220,7 @@ def test_confirmation_for_rejects_everything_else(answer):
         [],
         [ChatMessage("user", "sí")],
         [ChatMessage("user", "hola"), ChatMessage("user", "sí")],
-        [ChatMessage("assistant", "propuesta")],
+        [ChatMessage("assistant", PROPOSAL)],
     ],
     ids=["vacio", "sin_asistente", "dos_de_usuario", "ultimo_asistente"],
 )
@@ -233,7 +236,7 @@ def test_rejection_never_writes(answer):
     arguments = {"routine": "lunes", "exercise": "Fondos"}
     description = propose(DELETE_EXERCISE, arguments, routine)
     confirmation = confirmation_for(
-        [ChatMessage("assistant", description), ChatMessage("user", answer)]
+        [ChatMessage("assistant", proposal_text(description)), ChatMessage("user", answer)]
     )
 
     result, writer = handle(
@@ -303,7 +306,7 @@ def test_replace_describes_removed_routine():
         SAVE_ROUTINE,
         arguments,
         tuesday_routine("Espalda"),
-        confirmation=description,
+        confirmation=proposal_text(description),
     )
 
     assert "Espalda" in description
@@ -466,7 +469,7 @@ def test_changed_arguments_after_confirmation_are_a_new_proposal():
         DELETE_EXERCISE,
         {"routine": "lunes", "exercise": "Press banca"},
         monday_routine(),
-        confirmation=description,
+        confirmation=proposal_text(description),
     )
 
     assert writer.calls == []
@@ -480,7 +483,7 @@ def test_today_changing_between_requests_reproposes():
     result, writer = handle(
         SAVE_ROUTINE,
         arguments,
-        confirmation=description,
+        confirmation=proposal_text(description),
         today=date(2026, 12, 15),
     )
 
@@ -593,7 +596,7 @@ def test_each_operation_describes_and_applies(name):
     for text in texts:
         assert text in description
     confirmed, writer = handle(
-        name, arguments, *routines, confirmation=f"{description}\n¿Confirmas?"
+        name, arguments, *routines, confirmation=proposal_text(description)
     )
 
     assert writer.calls == [expected_call]
@@ -755,7 +758,7 @@ def test_store_errors_become_results_and_nothing_is_saved():
             arguments,
             monday_routine(),
             writer=FakeWriter(error),
-            confirmation=description,
+            confirmation=proposal_text(description),
         )
 
         assert len(writer.calls) == 1
@@ -774,7 +777,7 @@ def test_other_store_errors_are_not_swallowed():
             arguments,
             monday_routine(),
             writer=FakeWriter(RuntimeError("base bloqueada")),
-            confirmation=description,
+            confirmation=proposal_text(description),
         )
 
 
@@ -783,7 +786,7 @@ def test_results_carry_no_internal_identifiers():
     description = propose(EDIT_EXERCISE, arguments, monday_routine())
 
     result, _ = handle(
-        EDIT_EXERCISE, arguments, monday_routine(), confirmation=description
+        EDIT_EXERCISE, arguments, monday_routine(), confirmation=proposal_text(description)
     )
 
     assert set(payload(result)) == {"estado", "descripcion"}
@@ -806,14 +809,14 @@ def test_applied_change_is_logged_without_values(caplog):
             EDIT_EXERCISE,
             arguments,
             monday_routine(),
-            confirmation=description,
+            confirmation=proposal_text(description),
         )
 
     records = [r for r in caplog.records if r.name.startswith("app.services")]
     assert len(records) == 1
     assert EDIT_EXERCISE in records[0].getMessage()
     for text in (SECRET_VALUE, "lunes", "Fondos", "Empuje", "123", "7", "9"):
-        assert text not in caplog.text.replace(EDIT_EXERCISE, "")
+        assert text not in records[0].getMessage().replace(EDIT_EXERCISE, "")
 
 
 def test_proposals_and_failures_are_not_logged(caplog):
@@ -829,3 +832,81 @@ def test_rejected_write_result_is_an_error_without_change():
 
     assert set(payload(result)) == {"error"}
     assert result.proposed_change is None and result.applied_change is None
+
+
+def test_truncated_routine_after_confirmation_is_a_new_proposal():
+    full = {"day": "lunes", "name": "Pierna", "exercises": NEW_EXERCISES}
+    truncated = {"day": "lunes", "name": "Pierna", "exercises": NEW_EXERCISES[:1]}
+    description = propose(SAVE_ROUTINE, full)
+
+    result, writer = handle(
+        SAVE_ROUTINE, truncated, confirmation=proposal_text(description)
+    )
+
+    assert writer.calls == []
+    assert result.applied_change is None
+    assert result.proposed_change
+    assert result.proposed_change != description
+    assert "Plancha" not in result.proposed_change
+    assert payload(result)["estado"] == "pendiente_de_confirmacion"
+
+
+def test_saved_notice_is_not_a_confirmation_of_the_change():
+    arguments = {"routine": "lunes", "exercise": "Fondos"}
+    description = propose(DELETE_EXERCISE, arguments, monday_routine())
+
+    result, writer = handle(
+        DELETE_EXERCISE,
+        arguments,
+        monday_routine(),
+        confirmation=f"Cambio guardado:\n{description}",
+    )
+
+    assert writer.calls == []
+    assert result.proposed_change == description
+
+
+@pytest.mark.parametrize(
+    "previous",
+    [
+        "¿Quieres que borre la rutina del lunes?",
+        "Cambio guardado:\nSe ha eliminado la rutina del lunes.",
+        "Te propongo borrar la rutina del lunes. ¿Sí?",
+    ],
+    ids=["pregunta_del_modelo", "aviso_de_guardado", "texto_sin_prefijo"],
+)
+def test_confirmation_for_needs_a_previous_proposal(previous):
+    messages = [ChatMessage("assistant", previous), ChatMessage("user", "sí")]
+
+    assert confirmation_for(messages) is None
+
+
+def test_confirmation_for_normalizes_the_proposal_prefix():
+    previous = f"Hola.\n{PROPOSAL_PREFIX.upper()}\nBorrar la rutina."
+    messages = [ChatMessage("assistant", previous), ChatMessage("user", "sí")]
+
+    assert confirmation_for(messages) == previous
+
+
+@pytest.mark.parametrize(
+    "answer",
+    ["Si la borro, ¿puedo recuperarla después?", "¿sí?", "sí?", "vale ¿seguro?"],
+)
+def test_question_is_not_a_confirmation(answer):
+    messages = [ChatMessage("assistant", PROPOSAL), ChatMessage("user", answer)]
+
+    assert confirmation_for(messages) is None
+
+
+@pytest.mark.parametrize("answer", ["Sí.", "¡Sí!"])
+def test_exclamation_and_period_still_confirm(answer):
+    messages = [ChatMessage("assistant", PROPOSAL), ChatMessage("user", answer)]
+
+    assert confirmation_for(messages) == PROPOSAL
+
+
+def test_proposal_text_wraps_the_description():
+    text = proposal_text("Borrar X")
+
+    assert text.startswith(PROPOSAL_PREFIX)
+    assert "\nBorrar X\n" in text

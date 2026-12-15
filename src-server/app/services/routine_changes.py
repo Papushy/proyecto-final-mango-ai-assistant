@@ -8,7 +8,11 @@ from typing import Any
 
 from app.services.data_model.chat_message import ChatMessage, ToolCall
 from app.services.data_model.model_reply import ToolResult
-from app.services.data_model.training import RoutineDetail, RoutineExercise
+from app.services.data_model.training import (
+    WEEKDAYS,
+    RoutineDetail,
+    RoutineExercise,
+)
 from app.services.model.errors import (
     ExerciseNotFoundError,
     RoutineDayTakenError,
@@ -17,16 +21,8 @@ from app.services.model.errors import (
 from app.services.model.training_reader import TrainingReader
 from app.services.model.training_writer import TrainingWriter
 
-# En el orden de date.weekday().
-WEEKDAYS = (
-    "lunes",
-    "martes",
-    "miercoles",
-    "jueves",
-    "viernes",
-    "sabado",
-    "domingo",
-)
+PROPOSAL_PREFIX = "Cambio propuesto (todavía no está guardado):"
+PROPOSAL_REQUEST = "Responde sí para confirmarlo o no para cancelarlo."
 TODAY = "hoy"
 SAVE_ROUTINE = "save_routine"
 EDIT_ROUTINE = "edit_routine"
@@ -84,13 +80,26 @@ def confirmation_for(messages: Sequence[ChatMessage]) -> str | None:
     last, previous = messages[-1], messages[-2]
     if last.role != "user" or previous.role != "assistant":
         return None
+    # Una pregunta no confirma. Se mira el texto sin normalizar: normalize_text
+    # borra los signos.
+    if "?" in last.content or "¿" in last.content:
+        return None
     words = normalize_text(last.content)
     if "no" in words.split():
         return None
     for confirmation in CONFIRMATIONS:
         if words == confirmation or words.startswith(f"{confirmation} "):
+            # Sin una propuesta del servidor no hay nada que confirmar.
+            if normalize_text(PROPOSAL_PREFIX) not in normalize_text(
+                previous.content
+            ):
+                return None
             return previous.content
     return None
+
+
+def proposal_text(description: str) -> str:
+    return f"{PROPOSAL_PREFIX}\n{description}\n{PROPOSAL_REQUEST}"
 
 
 def rejected_write_result() -> ToolResult:
@@ -132,7 +141,7 @@ def handle_change(
 
     description, apply_change = change
     confirmed = confirmation is not None and normalize_text(
-        description
+        proposal_text(description)
     ) in normalize_text(confirmation)
     if not confirmed:
         return _to_result(

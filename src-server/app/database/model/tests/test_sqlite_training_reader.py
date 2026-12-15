@@ -7,7 +7,10 @@ from app.database.dao.exercises import create_exercise
 from app.database.dao.routines import create_routine
 from app.database.model.sqlite_training_reader import SqliteTrainingReader
 from app.database.sqlite.initialize import initialize_database
+from app.database.model import sqlite_training_reader
+from app.services import routine_changes
 from app.services.chat_tools import WEEKDAYS
+from app.services.data_model import training
 from app.services.data_model.training import (
     CatalogFilters,
     RoutineDetail,
@@ -224,3 +227,10 @@ def test_weekdays_match_routines_schema(database_path, reader):
 
     for weekday in WEEKDAYS:
         assert reader.get_routine_for_weekday(weekday).weekday == weekday
+
+
+def test_weekdays_have_one_source():
+    assert routine_changes.WEEKDAYS is training.WEEKDAYS
+    assert sqlite_training_reader.WEEKDAYS is training.WEEKDAYS
+    assert WEEKDAYS is training.WEEKDAYS
+    assert not hasattr(sqlite_training_reader, "_WEEKDAY_ORDER")

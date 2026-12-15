@@ -9,7 +9,7 @@ Asistente de IA móvil para gestionar rutinas de entrenamiento por conversación
 
 Fuente: docs/CONSTITUTION.md, secciones «Objetivo» y «Alcance»; entrevista (2026-12-11)
 
-> **Hueco:** Del sistema existen la base de datos del servidor y `POST /chat`, que responde a una conversación con el modelo local, consulta rutinas y catálogo, y guarda, edita y elimina rutinas con la confirmación del usuario; la app y la conexión por Tailscale están descritas como diseño.
+> **Hueco:** Del sistema existen la base de datos del servidor y `POST /chat`, que responde a una conversación con el modelo local, consulta rutinas y catálogo, y guarda, edita y elimina rutinas con la confirmación del usuario, el REST de rutinas bajo `/routines` y la consulta del consumo de tokens por chat bajo `/usage`; la app y la conexión por Tailscale están descritas como diseño.
 
 ## Uso previsto y fuera de uso
 
@@ -21,11 +21,11 @@ Fuente: docs/CONSTITUTION.md, secciones «Alcance» y «Principios»; entrevista
 
 ## Modelos y datos
 
-El sistema usa un modelo de lenguaje de terceros ejecutado en local con Ollama. No hay modelo ni datos de entrenamiento propios, así que no hay model card ni data card. Los datos del sistema son las rutinas del usuario y un catálogo propio de ejercicios en SQLite; el chat consulta los dos y guarda, edita y elimina rutinas con la confirmación del usuario. El catálogo solo se consulta.
+El sistema usa un modelo de lenguaje de terceros ejecutado en local con Ollama. No hay modelo ni datos de entrenamiento propios, así que no hay model card ni data card. Los datos del sistema son las rutinas del usuario y un catálogo propio de ejercicios en SQLite; el chat consulta los dos y guarda, edita y elimina rutinas con la confirmación del usuario. El catálogo solo se consulta. El servidor guarda también el consumo de tokens de cada chat (identificador aleatorio, recuentos y fecha, sin texto de la conversación); qué guarda y cuánto tiempo está en [dpia.md](dpia.md).
 
 El modelo por defecto es `qwen3.5:9b` en Ollama, con 9.0B parámetros, cuantización Q4_K_M y licencia Apache 2.0. La variable de entorno `MANGO_OLLAMA_MODEL` lo cambia por otro modelo descargado en Ollama, que tiene que admitir funciones: si no las admite, `POST /chat` responde 503 con un mensaje que lo dice. Un modelo de nube reenviaría la conversación a ollama.com, así que el servidor no arranca si el nombre del modelo acaba en `:cloud` o en `-cloud`. Arrancar Ollama con `OLLAMA_NO_CLOUD=1` desactiva sus funciones de nube y cubre los modelos de nube con otro nombre.
 
-Fuente: docs/CONSTITUTION.md, sección «Alcance»; entrevista (2026-12-11); src-server/app/application.py; `ollama show qwen3.5:9b`; documentación de Ollama (FAQ, «How do I disable Ollama's cloud features?»)
+Fuente: docs/CONSTITUTION.md, sección «Alcance»; entrevista (2026-12-11); src-server/app/application.py y src-server/app/api/usage.py; `ollama show qwen3.5:9b`; documentación de Ollama (FAQ, «How do I disable Ollama's cloud features?»)
 
 > **Hueco:** Faltan la versión y el proveedor del modelo por defecto: `ollama show` solo da la etiqueta `qwen3.5:9b`.
 

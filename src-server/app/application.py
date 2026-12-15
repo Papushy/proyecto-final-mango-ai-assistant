@@ -13,8 +13,10 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.api.chat import router as chat_router
 from app.api.chat import validation_error_handler
 from app.api.routines import router as routines_router
+from app.api.usage import router as usage_router
 from app.database.model.sqlite_training_reader import SqliteTrainingReader
 from app.database.model.sqlite_training_writer import SqliteTrainingWriter
+from app.database.model.sqlite_usage_store import SqliteUsageStore
 from app.database.sqlite.initialize import DATABASE_PATH, initialize_database
 from app.llm.model.ollama_chat import OllamaChatModel
 from app.services.model.chat_model import ChatModel
@@ -101,9 +103,11 @@ def create_app(
     app.state.chat_model = chat_model
     app.state.training_reader = SqliteTrainingReader(database_path)
     app.state.training_writer = SqliteTrainingWriter(database_path)
+    app.state.usage_store = SqliteUsageStore(database_path)
     app.state.today = today
     app.include_router(chat_router)
     app.include_router(routines_router)
+    app.include_router(usage_router)
     app.add_exception_handler(RequestValidationError, validation_error_handler)
     return app
 

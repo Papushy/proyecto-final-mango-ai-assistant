@@ -9,6 +9,7 @@ SCHEMA_FILES = (
     "ejercicios/002_create_exercises.sql",
     "catalogo_ejercicios/003_create_exercise_catalog.sql",
     "catalogo_ejercicios/004_load_exercise_catalog.sql",
+    "consumo_chats/005_create_chat_usage.sql",
 )
 LATEST_VERSION = len(SCHEMA_FILES)
 _UNVERSIONED_TABLES = {"rutinas", "ejercicios"}
@@ -46,11 +47,16 @@ def load_exercise_catalog(connection: sqlite3.Connection) -> None:
     _apply_schema(connection, "catalogo_ejercicios/004_load_exercise_catalog.sql")
 
 
+def create_chat_usage(connection: sqlite3.Connection) -> None:
+    _apply_schema(connection, "consumo_chats/005_create_chat_usage.sql")
+
+
 def apply_schemas(connection: sqlite3.Connection) -> None:
     create_routines(connection)
     create_exercises(connection)
     create_exercise_catalog(connection)
     load_exercise_catalog(connection)
+    create_chat_usage(connection)
     connection.execute(_SET_USER_VERSION.format(version=LATEST_VERSION))
 
 

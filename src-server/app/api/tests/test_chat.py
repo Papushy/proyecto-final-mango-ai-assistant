@@ -3,6 +3,7 @@ import logging
 import sqlite3
 import traceback
 from datetime import date
+from uuid import UUID
 
 import httpx
 import ollama
@@ -13,7 +14,6 @@ from starlette import testclient as starlette_testclient
 from app.application import create_app
 from app.database.dao.exercises import create_exercise
 from app.database.dao.routines import create_routine
-from app.database.sqlite.initialize import initialize_database
 from app.llm.model.ollama_chat import OllamaChatModel
 from app.services.chat import APPLIED_PREFIX, PROFESSIONAL_NOTICE, SYSTEM_PROMPT
 from app.services.routine_changes import PROPOSAL_PREFIX
@@ -78,13 +78,6 @@ def tool_message(name, arguments):
     )
 
 
-@pytest.fixture
-def database_path(tmp_path):
-    path = tmp_path / "mango.db"
-    initialize_database(path)
-    return path
-
-
 def tool_client(chat_model, database_path, **kwargs):
     app = create_app(
         chat_model=chat_model, database_path=database_path, **kwargs
@@ -132,9 +125,13 @@ def model():
 
 
 @pytest.fixture
-def client(model):
+def client(model, database_path):
     # Reloj fijo: el día del prompt no cambia a medianoche.
-    return TestClient(create_app(chat_model=model, today=lambda: MONDAY))
+    return TestClient(
+        create_app(
+            chat_model=model, database_path=database_path, today=lambda: MONDAY
+        )
+    )
 
 
 def post(client, messages):
@@ -145,7 +142,9 @@ def test_chat_returns_model_reply(client):
     response = post(client, [user("¿Cómo hago una sentadilla?")])
 
     assert response.status_code == 200
-    assert response.json() == {
+    body = response.json()
+    assert UUID(body.pop("chat_id"))
+    assert body == {
         "message": {"role": "assistant", "content": "respuesta del doble"}
     }
 
@@ -178,13 +177,15 @@ def test_requests_do_not_share_history(client, model):
     ]
 
 
-def failing_ollama_client(error):
+def failing_ollama_client(error, database_path):
     chat_model = OllamaChatModel("modelo-configurado", FailingClient(error))
-    return TestClient(create_app(chat_model=chat_model))
+    return TestClient(
+        create_app(chat_model=chat_model, database_path=database_path)
+    )
 
 
-def test_ollama_down_returns_503(caplog):
-    client = failing_ollama_client(ConnectionError("sin conexión"))
+def test_ollama_down_returns_503(caplog, database_path):
+    client = failing_ollama_client(ConnectionError("sin conexión"), database_path)
 
     with caplog.at_level(logging.DEBUG):
         response = post(client, [user(SECRET_TEXT)])
@@ -196,9 +197,9 @@ def test_ollama_down_returns_503(caplog):
     assert SECRET_TEXT not in caplog.text
 
 
-def test_missing_model_returns_503_with_model_name(caplog):
+def test_missing_model_returns_503_with_model_name(caplog, database_path):
     client = failing_ollama_client(
-        ollama.ResponseError("not found", status_code=404)
+        ollama.ResponseError("not found", status_code=404), database_path
     )
 
     with caplog.at_level(logging.DEBUG):
@@ -211,10 +212,10 @@ def test_missing_model_returns_503_with_model_name(caplog):
     assert SECRET_TEXT not in caplog.text
 
 
-def test_model_without_tools_returns_503_with_fixed_detail(caplog):
+def test_model_without_tools_returns_503_with_fixed_detail(caplog, database_path):
     ollama_text = f"texto-de-ollama does not support tools {SECRET_TEXT}"
     client = failing_ollama_client(
-        ollama.ResponseError(ollama_text, status_code=400)
+        ollama.ResponseError(ollama_text, status_code=400), database_path
     )
 
     with caplog.at_level(logging.DEBUG):
@@ -359,9 +360,12 @@ def test_extra_fields_are_not_sent_to_model(client, model):
     assert model.calls[0][1:] == [ChatMessage("user", "hola")]
 
 
-def test_unexpected_model_error_returns_500(caplog):
+def test_unexpected_model_error_returns_500(caplog, database_path):
     error = ollama.ResponseError("causa interna", status_code=500)
-    app = create_app(chat_model=OllamaChatModel("m", FailingClient(error)))
+    app = create_app(
+        chat_model=OllamaChatModel("m", FailingClient(error)),
+        database_path=database_path,
+    )
 
     with caplog.at_level(logging.DEBUG):
         response = post(
@@ -384,13 +388,16 @@ def test_unexpected_model_error_returns_500(caplog):
     [httpx.ReadError("corte"), httpx.RemoteProtocolError("corte")],
     ids=["red", "protocolo_remoto"],
 )
-def test_connection_cut_returns_503(caplog, error):
+def test_connection_cut_returns_503(caplog, error, database_path):
     stopped = post(
-        failing_ollama_client(ConnectionError("sin conexión")), [user("hola")]
+        failing_ollama_client(ConnectionError("sin conexión"), database_path),
+        [user("hola")],
     )
 
     with caplog.at_level(logging.DEBUG):
-        response = post(failing_ollama_client(error), [user(SECRET_TEXT)])
+        response = post(
+            failing_ollama_client(error, database_path), [user(SECRET_TEXT)]
+        )
 
     assert response.status_code == 503
     assert set(response.json()) == {"detail"}
@@ -404,9 +411,10 @@ def test_connection_cut_returns_503(caplog, error):
 @pytest.mark.parametrize(
     "content", [None, "", "  \n\t "], ids=["ausente", "vacio", "espacios"]
 )
-def test_empty_model_reply_returns_500(caplog, content):
+def test_empty_model_reply_returns_500(caplog, content, database_path):
     app = create_app(
-        chat_model=OllamaChatModel("m", ReplyingClient(content))
+        chat_model=OllamaChatModel("m", ReplyingClient(content)),
+        database_path=database_path,
     )
 
     with caplog.at_level(logging.DEBUG):
@@ -452,9 +460,9 @@ def test_invalid_tool_call_still_returns_200(database_path, call):
     response = post(tool_client(model, database_path), [user("hola")])
 
     assert response.status_code == 200
-    assert response.json() == {
-        "message": {"role": "assistant", "content": "final"}
-    }
+    body = response.json()
+    assert UUID(body.pop("chat_id"))
+    assert body == {"message": {"role": "assistant", "content": "final"}}
     result = model.calls[1][-1]
     assert result.role == "tool"
     assert set(json.loads(result.content)) == {"error"}
@@ -475,7 +483,9 @@ def test_tool_arguments_not_in_response_or_logs(database_path, caplog):
         response = post(test_client, [user(SECRET_TEXT)])
 
     assert response.status_code == 200
-    assert response.json() == {
+    body = response.json()
+    assert UUID(body.pop("chat_id"))
+    assert body == {
         "message": {
             "role": "assistant",
             "content": f"final\n\n{PROFESSIONAL_NOTICE}",

@@ -39,6 +39,13 @@ EXERCISES_COLUMNS = [
     ("peso_kg", "REAL", 0, 0),
     ("orden", "INTEGER", 1, 0),
 ]
+CHAT_USAGE_COLUMNS = [
+    ("chat_id", "TEXT", 0, 1),
+    ("tokens_prompt", "INTEGER", 1, 0),
+    ("tokens_respuesta", "INTEGER", 1, 0),
+    ("llamadas", "INTEGER", 1, 0),
+    ("actualizado", "TEXT", 1, 0),
+]
 
 
 @pytest.fixture
@@ -63,12 +70,14 @@ def test_schemas_create_all_tables_with_their_columns(connection):
             "catalogo_articulaciones",
             "catalogo_ejercicios",
             "catalogo_grupos_secundarios",
+            "consumo_chats",
             "ejercicios",
             "rutinas",
         ]
     )
     assert columns(connection, "rutinas") == ROUTINES_COLUMNS
     assert columns(connection, "ejercicios") == EXERCISES_COLUMNS
+    assert columns(connection, "consumo_chats") == CHAT_USAGE_COLUMNS
     keys = connection.execute("PRAGMA foreign_key_list(ejercicios)").fetchall()
     assert len(keys) == 1
     assert keys[0][2:5] == ("rutinas", "rutina_id", "id")

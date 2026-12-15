@@ -14,7 +14,6 @@ from starlette import testclient as starlette_testclient
 from app.application import create_app
 from app.database.dao.exercises import create_exercise
 from app.database.dao.routines import create_routine
-from app.database.sqlite.initialize import initialize_database
 from app.llm.model.ollama_chat import OllamaChatModel
 from app.services.chat import APPLIED_PREFIX, PROFESSIONAL_NOTICE, SYSTEM_PROMPT
 from app.services.routine_changes import PROPOSAL_PREFIX
@@ -77,13 +76,6 @@ def tool_message(name, arguments):
         content="",
         tool_calls=[ollama.Message.ToolCall(function=function)],
     )
-
-
-@pytest.fixture
-def database_path(tmp_path):
-    path = tmp_path / "mango.db"
-    initialize_database(path)
-    return path
 
 
 def tool_client(chat_model, database_path, **kwargs):

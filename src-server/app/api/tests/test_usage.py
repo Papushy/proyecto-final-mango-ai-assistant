@@ -6,7 +6,6 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.application import create_app
-from app.database.sqlite.initialize import initialize_database
 from app.database.model.sqlite_usage_store import SqliteUsageStore
 from app.llm.model.ollama_chat import OllamaChatModel
 from app.services.chat_tools import GET_CATALOG_EXERCISES
@@ -58,13 +57,6 @@ class ToolThenFailClient:
             prompt_eval_count=50,
             eval_count=5,
         )
-
-
-@pytest.fixture
-def database_path(tmp_path):
-    path = tmp_path / "mango.db"
-    initialize_database(path)
-    return path
 
 
 def make_client(database_path, client):
@@ -124,7 +116,7 @@ def test_usage_is_kept_after_restarting_the_app(database_path):
     assert restarted.get("/usage").json()["total"]["total_tokens"] == 14
 
 
-def test_usage_of_calls_before_a_failure_is_kept(database_path):
+def test_nothing_is_saved_when_the_first_call_fails(database_path):
     client = make_client(
         database_path, CountingClient(error=ConnectionError("sin conexión"))
     )

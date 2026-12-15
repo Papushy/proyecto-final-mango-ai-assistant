@@ -3,14 +3,6 @@ from fastapi.testclient import TestClient
 
 from app.api.model.routines import MAX_ROUTINE_EXERCISES
 from app.application import create_app
-from app.database.sqlite.initialize import initialize_database
-
-@pytest.fixture
-def database_path(tmp_path):
-    path = tmp_path / "mango.db"
-    initialize_database(path)
-    return path
-
 
 @pytest.fixture
 def client(database_path):

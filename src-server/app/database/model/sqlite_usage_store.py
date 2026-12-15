@@ -10,7 +10,7 @@ from app.services.model.usage_store import UsageStore
 
 
 def _utc_now() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+    return datetime.now(timezone.utc).isoformat(timespec="microseconds")
 
 
 class SqliteUsageStore(UsageStore):

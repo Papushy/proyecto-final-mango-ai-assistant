@@ -26,6 +26,9 @@ Cada archivo nuevo del servidor sigue este árbol y estos criterios.
 src-server/app/
   application.py          raíz de composición
   api/                    presentación: rutas
+    chat.py               conversación (`POST /chat`)
+    routines.py           REST de rutinas (`/routines`)
+    dependencies.py       dependencias compartidas de lectura y escritura
     model/                modelos Pydantic
     tests/
   services/               aplicación: casos de uso
@@ -62,9 +65,31 @@ src-server/app/
 - Una clase que no es dataclass va en `model/` de su carpeta.
 - `application.py` crea la app y conecta las piezas (`create_app`, `model_from_environment`). `main.py` tiene una línea de código y reexporta `app` para `uvicorn main:app`.
 
-## Mapa de capas: app móvil
+## Mapa de capas: app móvil (`src_mobile/`)
 
-Aún no existe. La tarea que cree la app añade aquí su tabla.
+Variante ligera: el frontend muestra pantallas y llama al servidor por HTTP; no hay capa de dominio propia en el dispositivo.
+
+| Rol | Ruta o glob | Notas |
+| --- | --- | --- |
+| Presentación | `src_mobile/src/pages/`, `src_mobile/src/components/` | Conversación, rutinas, avisos legales, navegación y formularios |
+| Aplicación | `src_mobile/src/lib/` | URL base (`serverConfig`), consentimiento del chat y textos legales |
+| Infraestructura | `src_mobile/src/api/` | Clientes HTTP hacia `POST /chat` y el REST de rutinas |
+| Infraestructura | `src_mobile/src-tauri/` | Shell Tauri 2 y plugins nativos |
+| Raíz de composición | `src_mobile/src/main.tsx`, `src_mobile/src/App.tsx` | Entrada del frontend y cambio entre pantallas |
+| Pruebas | `src_mobile/src/**/*.test.ts` | Vitest, junto al módulo que prueban |
+
+Árbol orientativo del frontend:
+
+```text
+src_mobile/
+  src/
+    pages/
+    components/
+    api/
+    lib/
+    styles/
+  src-tauri/
+```
 
 ## Framework
 
@@ -74,7 +99,7 @@ Aún no existe. La tarea que cree la app añade aquí su tabla.
 
 ## Intensidad y organización
 
-- Intensidad: servidor, ligera. Guarda y lee rutinas sin reglas de negocio; pasa a completa con la primera regla de negocio.
+- Intensidad: servidor y app móvil, ligera. El servidor guarda y lee rutinas sin reglas de negocio; la app delega la persistencia en el servidor; cualquiera de las dos pasa a completa con la primera regla de negocio.
 - Organización: solo por capa, con un solo dominio (rutinas).
 - Nombres de archivo: `snake_case` en Python; esquemas SQL como `NNN_descripcion.sql`.
 - Unidades por archivo: varias funciones relacionadas por módulo.
@@ -88,6 +113,8 @@ Funciones.
 Los identificadores del código van en inglés. La spec y la documentación nombran las operaciones con los verbos del negocio en español: guardar, editar, eliminar y consultar (R-EST-09). El nombre en inglés de cada operación, también el de lectura, lo fija el plan de la tarea que la crea (R-EST-10). El esquema SQL (tablas, columnas y valores) sigue en español: es el modelo de datos.
 
 - Verbo de lectura: `consultar` en la spec y la documentación; su nombre en el código lo fija el plan de la tarea que cree la lectura.
+
+**REST de rutinas** (`src-server/app/api/routines.py`, prefijo `/routines`): operaciones de presentación que delegan en los puertos `TrainingReader` y `TrainingWriter`, sin `chat_tools` ni confirmación por conversación. En prosa del negocio: consultar el listado (`GET /routines`) o una rutina por día (`GET /routines/{weekday}`); guardar una rutina completa (`PUT /routines/{weekday}`, query `replace`); editar nombre o día (`PATCH /routines/{weekday}`); eliminar la rutina (`DELETE /routines/{weekday}`); guardar un ejercicio (`POST /routines/{weekday}/exercises`); editar o eliminar un ejercicio por posición (`PUT` o `DELETE` … `/exercises/{position}`). `weekday` es un día de la semana en español sin tildes. `RoutineNotFoundError` y `ExerciseNotFoundError` → 404; `RoutineDayTakenError` → 409; validación → 422. Los cuerpos de error no repiten nombres de ejercicios ni texto de chat.
 
 ## Errores de dominio
 

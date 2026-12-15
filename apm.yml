@@ -7,9 +7,10 @@ description: APM project for Proyecto final Mango AI Assistant
 # Accepted values: agent-skills, antigravity, claude, codex, copilot, cursor, gemini, grok-bot, grok-build, hermes, kiro, opencode, windsurf
 targets:
   - claude
+  - cursor
 dependencies:
   apm:
-    - venturars/delivery-workflow#v4.2.0
+    - venturars/delivery-workflow#v4.4.0
   mcp: []
 includes: auto
 scripts: {}

@@ -11,8 +11,13 @@ apm_modules/
 .apm-local/
 .vscode
 .mcp.json
+.agents
+.cursor
 # Servidor
 src-server/app/database/data/
 __pycache__/
 .pytest_cache/
 .venv/
+
+# setup-sandbox: configuración personal del sandbox, no se versiona
+.cursor/sandbox.json

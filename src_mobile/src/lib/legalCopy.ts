@@ -9,8 +9,10 @@ export const AI_SYSTEM_LABEL =
 export const DATA_SUBJECT_SUMMARY =
   "Responsable del tratamiento: tú mismo en tu instalación local. Finalidad de la conversación: responder a tus mensajes sobre entrenamiento. Puedes retirar el consentimiento en esta pantalla y ejercer tus derechos según la información completa.";
 
-export const DEFAULT_DPIA_DOCUMENT_URL =
-  "https://github.com/Papushy/proyecto-final-mango-ai-assistant/blob/staging/docs/dpia.md";
+export const DPIA_LOCAL_PATH = "docs/dpia.md";
+
+export const DPIA_LOCAL_HINT =
+  "La información completa de la evaluación de impacto está en el fichero docs/dpia.md de tu copia local del proyecto.";
 
 export const CONSENT_CHECKBOX_LABEL =
   "Consiento el tratamiento de los datos de salud que pueda incluir esta conversación, solo para que el asistente me responda en este dispositivo.";

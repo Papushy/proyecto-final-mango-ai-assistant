@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   CONVERSATION_LIMIT_CODE,
   chatEndpoint,
+  isConversationLimitError,
   userMessageFromChatHttpStatus,
 } from "./chatClient";
 
@@ -29,5 +30,11 @@ describe("userMessageFromChatHttpStatus", () => {
     });
     expect(result.code).toBe(CONVERSATION_LIMIT_CODE);
     expect(result.userMessage).toBe("Límite alcanzado.");
+    expect(isConversationLimitError(result)).toBe(true);
+  });
+
+  it("no trata otros 422 como límite de conversación", () => {
+    const result = userMessageFromChatHttpStatus(422, { detail: "Vacío." });
+    expect(isConversationLimitError(result)).toBe(false);
   });
 });

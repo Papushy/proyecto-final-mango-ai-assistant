@@ -17,6 +17,12 @@ export type ChatRequestError = {
   status?: number;
 };
 
+export function isConversationLimitError(
+  error: Pick<ChatRequestError, "code"> | null | undefined,
+): boolean {
+  return error?.code === CONVERSATION_LIMIT_CODE;
+}
+
 type ChatResponseBody = {
   message?: {
     role?: string;

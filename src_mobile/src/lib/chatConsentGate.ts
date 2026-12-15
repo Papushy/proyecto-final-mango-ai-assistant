@@ -3,6 +3,7 @@ import { CHAT_CONSENT_TEXT_VERSION } from "./legalCopy";
 export type ChatConsentRecord = {
   grantedAt: string;
   textVersion: string;
+  withdrawnAt?: string | null;
 };
 
 export function isConsentRecordActive(
@@ -10,6 +11,9 @@ export function isConsentRecordActive(
   expectedVersion: string = CHAT_CONSENT_TEXT_VERSION,
 ): boolean {
   if (!record?.grantedAt?.trim()) {
+    return false;
+  }
+  if (record.withdrawnAt?.trim()) {
     return false;
   }
   return record.textVersion === expectedVersion;

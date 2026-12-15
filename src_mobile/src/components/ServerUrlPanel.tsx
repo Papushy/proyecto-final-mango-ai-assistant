@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 import {
   DEFAULT_SERVER_BASE_URL,
   getServerBaseUrl,
@@ -14,6 +14,8 @@ export function ServerUrlPanel({ onSaved }: ServerUrlPanelProps) {
   const [saved, setSaved] = useState(DEFAULT_SERVER_BASE_URL);
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState<string | null>(null);
+  const onSavedRef = useRef(onSaved);
+  onSavedRef.current = onSaved;
 
   useEffect(() => {
     let cancelled = false;
@@ -23,6 +25,7 @@ export function ServerUrlPanel({ onSaved }: ServerUrlPanelProps) {
         if (!cancelled) {
           setDraft(url);
           setSaved(url);
+          onSavedRef.current?.(url);
         }
       } catch {
         if (!cancelled) {

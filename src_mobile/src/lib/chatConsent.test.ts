@@ -43,9 +43,36 @@ describe("chatConsent store", () => {
     await expect(hasChatConsent()).resolves.toBe(true);
     expect(canSendChatMessage(true)).toBe(true);
 
-    await withdrawChatConsent();
+    await withdrawChatConsent("2026-12-15T13:00:00.000Z");
     await expect(hasChatConsent()).resolves.toBe(false);
     expect(canSendChatMessage(false)).toBe(false);
+  });
+
+  it("deja constancia local de la retirada sin borrar la concesión", async () => {
+    const { grantChatConsent, withdrawChatConsent, readChatConsent } =
+      await import("./chatConsent");
+
+    await grantChatConsent("2026-12-15T12:00:00.000Z");
+    const withdrawn = await withdrawChatConsent("2026-12-15T13:00:00.000Z");
+    expect(withdrawn?.grantedAt).toBe("2026-12-15T12:00:00.000Z");
+    expect(withdrawn?.textVersion).toBe(CHAT_CONSENT_TEXT_VERSION);
+    expect(withdrawn?.withdrawnAt).toBe("2026-12-15T13:00:00.000Z");
+
+    const stored = await readChatConsent();
+    expect(stored?.grantedAt).toBe("2026-12-15T12:00:00.000Z");
+    expect(stored?.withdrawnAt).toBe("2026-12-15T13:00:00.000Z");
+  });
+
+  it("al volver a consentir borra la marca de retirada", async () => {
+    const { grantChatConsent, withdrawChatConsent, readChatConsent } =
+      await import("./chatConsent");
+
+    await grantChatConsent("2026-12-15T12:00:00.000Z");
+    await withdrawChatConsent("2026-12-15T13:00:00.000Z");
+    await grantChatConsent("2026-12-15T14:00:00.000Z");
+    const stored = await readChatConsent();
+    expect(stored?.grantedAt).toBe("2026-12-15T14:00:00.000Z");
+    expect(stored?.withdrawnAt).toBeNull();
   });
 
   it("persiste la versión del texto mostrado al conceder", async () => {

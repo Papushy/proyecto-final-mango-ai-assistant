@@ -27,6 +27,15 @@ describe("isConsentRecordActive", () => {
     };
     expect(isConsentRecordActive(record)).toBe(true);
   });
+
+  it("rechaza registro con retirada anotada", () => {
+    const record: ChatConsentRecord = {
+      grantedAt: "2026-12-15T10:00:00.000Z",
+      textVersion: CHAT_CONSENT_TEXT_VERSION,
+      withdrawnAt: "2026-12-15T11:00:00.000Z",
+    };
+    expect(isConsentRecordActive(record)).toBe(false);
+  });
 });
 
 describe("canSendChatMessage", () => {

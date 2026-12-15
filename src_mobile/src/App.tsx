@@ -1,5 +1,5 @@
-import { useCallback, useState } from "react";
-import { DEFAULT_SERVER_BASE_URL } from "./lib/serverConfig";
+import { useCallback, useEffect, useState } from "react";
+import { getServerBaseUrl } from "./lib/serverConfig";
 import { BottomNav, type AppTab } from "./components/BottomNav";
 import { ServerUrlPanel } from "./components/ServerUrlPanel";
 import { ConversationPage } from "./pages/ConversationPage";
@@ -8,11 +8,29 @@ import "./styles/theme.css";
 
 function App() {
   const [tab, setTab] = useState<AppTab>("conversation");
-  const [serverBaseUrl, setServerBaseUrl] = useState(DEFAULT_SERVER_BASE_URL);
+  const [serverBaseUrl, setServerBaseUrl] = useState<string | null>(null);
   const [serverConfigVersion, setServerConfigVersion] = useState(0);
-  const handleServerSaved = useCallback((url: string) => {
+  const handleServerUrl = useCallback((url: string) => {
     setServerBaseUrl(url);
     setServerConfigVersion((version) => version + 1);
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    void getServerBaseUrl()
+      .then((url) => {
+        if (!cancelled) {
+          setServerBaseUrl(url);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setServerBaseUrl(null);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   return (
@@ -23,11 +41,11 @@ function App() {
           <p className="app-shell__title">Mango AI Assistant</p>
         </div>
         {tab === "conversation" ? (
-          <ConversationPage serverBaseUrl={serverBaseUrl} />
+          <ConversationPage serverBaseUrl={serverBaseUrl ?? undefined} />
         ) : (
           <RoutinesPage serverConfigVersion={serverConfigVersion} />
         )}
-        <ServerUrlPanel onSaved={handleServerSaved} />
+        <ServerUrlPanel onSaved={handleServerUrl} />
       </main>
       <BottomNav active={tab} onChange={setTab} />
     </div>

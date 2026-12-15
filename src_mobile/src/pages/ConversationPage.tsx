@@ -1,5 +1,6 @@
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import {
+  isConversationLimitError,
   sendChatMessage,
   type ChatMessage,
   type ChatRequestError,
@@ -29,15 +30,17 @@ export function ConversationPage({ serverBaseUrl }: ConversationPageProps) {
   const [draft, setDraft] = useState("");
   const [sendBusy, setSendBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [conversationLimitHit, setConversationLimitHit] = useState(false);
 
   const refreshBaseUrl = useCallback(async () => {
-    if (serverBaseUrl) {
-      setBaseUrl(serverBaseUrl);
-      return;
-    }
     try {
-      setBaseUrl(await getServerBaseUrl());
+      const stored = await getServerBaseUrl();
+      setBaseUrl(serverBaseUrl ?? stored);
     } catch {
+      if (serverBaseUrl) {
+        setBaseUrl(serverBaseUrl);
+        return;
+      }
       setError("No se pudo leer la URL del servidor.");
     }
   }, [serverBaseUrl]);
@@ -86,9 +89,17 @@ export function ConversationPage({ serverBaseUrl }: ConversationPageProps) {
     }
   }
 
+  function handleNewConversation() {
+    setMessages([]);
+    setDraft("");
+    setError(null);
+    setConversationLimitHit(false);
+  }
+
   async function handleSend(event: FormEvent) {
     event.preventDefault();
     setError(null);
+    setConversationLimitHit(false);
     const text = draft.trim();
     if (!text) {
       return;
@@ -97,7 +108,18 @@ export function ConversationPage({ serverBaseUrl }: ConversationPageProps) {
       setError("Debes dar tu consentimiento antes de enviar mensajes.");
       return;
     }
-    if (!baseUrl) {
+
+    let resolvedBaseUrl = baseUrl;
+    try {
+      resolvedBaseUrl = await getServerBaseUrl();
+      setBaseUrl(resolvedBaseUrl);
+    } catch {
+      if (!resolvedBaseUrl) {
+        setError("Configura la URL del servidor antes de chatear.");
+        return;
+      }
+    }
+    if (!resolvedBaseUrl) {
       setError("Configura la URL del servidor antes de chatear.");
       return;
     }
@@ -107,11 +129,12 @@ export function ConversationPage({ serverBaseUrl }: ConversationPageProps) {
     setMessages(nextMessages);
     setSendBusy(true);
     try {
-      const reply = await sendChatMessage(baseUrl, nextMessages);
+      const reply = await sendChatMessage(resolvedBaseUrl, nextMessages);
       setMessages((current) => [...current, reply]);
     } catch (caught) {
       const chatError = caught as ChatRequestError;
       setError(chatError.userMessage ?? "No se pudo enviar el mensaje.");
+      setConversationLimitHit(isConversationLimitError(chatError));
       setMessages((current) => current.slice(0, -1));
       setDraft(text);
     } finally {
@@ -119,7 +142,8 @@ export function ConversationPage({ serverBaseUrl }: ConversationPageProps) {
     }
   }
 
-  const sendDisabled = sendBusy || !consentActive || !draft.trim();
+  const sendDisabled =
+    sendBusy || !consentActive || !draft.trim() || conversationLimitHit;
 
   return (
     <section className="screen conversation-screen" aria-labelledby="conversation-heading">
@@ -193,7 +217,7 @@ export function ConversationPage({ serverBaseUrl }: ConversationPageProps) {
               ? "Escribe tu mensaje…"
               : "Da tu consentimiento para escribir…"
           }
-          disabled={!consentActive || sendBusy}
+          disabled={!consentActive || sendBusy || conversationLimitHit}
         />
         <button
           type="submit"
@@ -208,6 +232,17 @@ export function ConversationPage({ serverBaseUrl }: ConversationPageProps) {
         <p className="form-message form-message--error" role="alert">
           {error}
         </p>
+      ) : null}
+      {conversationLimitHit ? (
+        <div className="chat-limit-recovery">
+          <button
+            type="button"
+            className="button button--primary"
+            onClick={handleNewConversation}
+          >
+            Nueva conversación
+          </button>
+        </div>
       ) : null}
     </section>
   );

@@ -8,8 +8,11 @@ from pathlib import Path
 import ollama
 from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
 
-from app.api.chat import router, validation_error_handler
+from app.api.chat import router as chat_router
+from app.api.chat import validation_error_handler
+from app.api.routines import router as routines_router
 from app.database.model.sqlite_training_reader import SqliteTrainingReader
 from app.database.model.sqlite_training_writer import SqliteTrainingWriter
 from app.database.sqlite.initialize import DATABASE_PATH, initialize_database
@@ -20,6 +23,29 @@ OLLAMA_HOST = "http://127.0.0.1:11434"
 DEFAULT_MODEL = "qwen3.5:9b"
 MODEL_VARIABLE = "MANGO_OLLAMA_MODEL"
 CLOUD_SUFFIXES = (":cloud", "-cloud")
+
+# WebView de Tauri 2 y Vite (`tauri dev` / `tauri android dev`). El origen es
+# el de la app, no la URL del servidor: en Android el Vite de desarrollo se
+# sirve en la IP de LAN del PC.
+TAURI_CORS_ORIGINS = (
+    "http://localhost:1420",
+    "http://127.0.0.1:1420",
+    "http://[::1]:1420",
+    "https://tauri.localhost",
+    "http://tauri.localhost",
+    "tauri://localhost",
+)
+TAURI_CORS_ORIGIN_REGEX = (
+    r"\Ahttps?://("
+    r"localhost"
+    r"|127\.0\.0\.1"
+    r"|\[::1\]"
+    r"|tauri\.localhost"
+    r"|10\.\d{1,3}\.\d{1,3}\.\d{1,3}"
+    r"|192\.168\.\d{1,3}\.\d{1,3}"
+    r"|172\.(1[6-9]|2\d|3[0-1])\.\d{1,3}\.\d{1,3}"
+    r")(:\d+)?\Z"
+)
 
 
 def model_from_environment(environ: Mapping[str, str]) -> str:
@@ -64,11 +90,20 @@ def create_app(
 
     _configure_logging()
     app = FastAPI(lifespan=lifespan)
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=list(TAURI_CORS_ORIGINS),
+        allow_origin_regex=TAURI_CORS_ORIGIN_REGEX,
+        allow_methods=["*"],
+        allow_headers=["*"],
+        allow_private_network=True,
+    )
     app.state.chat_model = chat_model
     app.state.training_reader = SqliteTrainingReader(database_path)
     app.state.training_writer = SqliteTrainingWriter(database_path)
     app.state.today = today
-    app.include_router(router)
+    app.include_router(chat_router)
+    app.include_router(routines_router)
     app.add_exception_handler(RequestValidationError, validation_error_handler)
     return app
 

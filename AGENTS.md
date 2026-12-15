@@ -7,14 +7,14 @@ Objetivo, alcance y principios: [docs/CONSTITUTION.md](docs/CONSTITUTION.md).
 ## Documentos
 
 - [docs/CONSTITUTION.md](docs/CONSTITUTION.md): objetivo, alcance, principios y datos personales.
-- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): mapa de capas, árbol de `src-server/app/` y criterios de ubicación de cada archivo.
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): mapa de capas, árbol de `src-server/app/` y `src_mobile/`, y criterios de ubicación de cada archivo.
 
 ## Comandos
 
-Stack: app Tauri 2 con frontend en TypeScript, y servidor local en Python con FastAPI, SQLite y Ollama. Del servidor existen la base de datos (`src-server/app/database/`) y la API, con `POST /chat` y el agente con funciones de consulta de rutinas y del catálogo, y de escritura de rutinas y ejercicios; el chat entrevista preferencias antes de recomendar una rutina completa y puede adaptar el entreno del día en la conversación sin tocar la rutina guardada hasta que el usuario confirme un cambio permanente; la app aún no existe. Los comandos que faltan se fijan al crear cada parte:
+Stack: app Tauri 2 con frontend en TypeScript (`src_mobile/`), y servidor local en Python con FastAPI, SQLite y Ollama. Del servidor existen la base de datos (`src-server/app/database/`) y la API: `POST /chat` con el agente y funciones de consulta de rutinas y del catálogo y de escritura con confirmación en la conversación; y REST de rutinas bajo `/routines` para consultar, guardar, editar y eliminar rutinas y ejercicios sin el agente. Del cliente móvil existen pantallas de chat y de rutinas, clientes HTTP y la URL base del servidor persistida en el dispositivo. La conexión remota por Tailscale en el servidor sigue pendiente.
 
 - Servidor, desde `src-server/`: crear el entorno con `python -m venv .venv`, instalar con `.venv/Scripts/python -m pip install -r requirements.txt` y probar con `.venv/Scripts/python -m pytest -q`. Arrancar con `.venv/Scripts/python -m uvicorn main:app`, con Ollama en marcha. La raíz de composición y el resto de rutas las fija [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). En Linux y macOS, el intérprete es `.venv/bin/python`.
-- App móvil (prevista): instalar, probar y arrancar con `npm install`, `npm test` y `npm run tauri android dev`.
+- App móvil, desde `src_mobile/`: `npm install`, `npm test` y `npm run tauri android dev` (primera vez Android: `npm run tauri android init` si hace falta).
 
 ## Cómo se trabaja
 

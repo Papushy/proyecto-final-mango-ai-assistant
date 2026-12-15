@@ -2,7 +2,7 @@
 
 Asistente de IA móvil que guarda, edita, elimina y consulta rutinas de entrenamiento por conversación. La app Tauri 2 corre en el móvil; el servidor, la base de datos y el modelo de IA corren en tu ordenador, y el móvil se conecta a él también fuera de casa.
 
-> **Estado:** del servidor existen la base de datos y la API. La base de datos tiene los esquemas de las tablas de rutinas y ejercicios, la función que crea el fichero y las funciones que guardan, editan, eliminan y consultan rutinas y ejercicios. La API tiene `POST /chat`, que responde a una conversación con el modelo local de Ollama; el modelo consulta las rutinas guardadas y el catálogo de ejercicios; antes de recomendar una rutina completa recoge en la conversación lo que falte de objetivo, material, nivel y grupos musculares; si el usuario está cansado o mal hoy puede proponer una versión más suave solo en el chat sin cambiar la rutina guardada; y guarda, edita y elimina rutinas y ejercicios cuando el usuario confirma el cambio. La app aún no existe, así que el resto de los requisitos y del arranque describe el stack previsto.
+> **Estado:** del servidor existen la base de datos y la API. La base de datos tiene los esquemas de las tablas de rutinas y ejercicios, la función que crea el fichero y las funciones que guardan, editan, eliminan y consultan rutinas y ejercicios. La API tiene `POST /chat`, que responde a una conversación con el modelo local de Ollama; el modelo consulta las rutinas guardadas y el catálogo de ejercicios; antes de recomendar una rutina completa recoge en la conversación lo que falte de objetivo, material, nivel y grupos musculares; si el usuario está cansado o mal hoy puede proponer una versión más suave solo en el chat sin cambiar la rutina guardada; y guarda, edita y elimina rutinas y ejercicios cuando el usuario confirma el cambio. Además expone rutinas por REST bajo `/routines` (consultar, guardar, editar y eliminar rutinas y ejercicios sin pasar por el agente). Existe la app móvil en `src_mobile/` (Tauri 2, Android): chat, pantallas de rutinas y URL base del servidor configurable en el dispositivo. La conexión remota por Tailscale entre móvil y servidor aún no está implementada en el servidor.
 
 ## Requisitos
 
@@ -72,9 +72,21 @@ El servidor pide al modelo que no razone y a Ollama que mantenga el modelo carga
 - **503:** Ollama no está en marcha, corta la conexión a media respuesta, no tiene el modelo descargado o el modelo no admite funciones. `detail` dice cuál de estas causas es.
 - **500:** Ollama falla por otra causa, el modelo devuelve una respuesta vacía o el servidor no puede leer o escribir la base de datos. El cuerpo no lleva detalles internos; la causa queda en el registro del servidor, sin el texto de la conversación. Ante un fallo de Ollama, el registro guarda solo el código de estado que devolvió, no su mensaje, que puede llevar texto del modelo.
 
+**REST de rutinas:** además de `/chat`, el servidor atiende operaciones bajo `/routines` que delegan en los mismos adaptadores de lectura y escritura que el agente, pero sin confirmación por conversación. La app móvil usa este REST en las pantallas de rutinas; el detalle de rutas y códigos HTTP está en [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
+
 ### 2. App móvil
 
-Instalar las dependencias de Node y ejecutar la app en un móvil Android con Tauri 2.
+Con el servidor en marcha, desde `src_mobile/`:
+
+```sh
+npm install
+npm test
+npm run tauri android dev
+```
+
+La primera compilación para Android puede requerir `npm run tauri android init` y el entorno de [Requisitos de Tauri 2 para Android](https://v2.tauri.app/start/prerequisites/#configure-for-mobile-targets). Opcionalmente, `npm run tauri dev` abre la app en escritorio.
+
+En la app, el bloque **Servidor** guarda la URL base del backend en el dispositivo (`http://127.0.0.1:8000` por defecto, la misma que `uvicorn` en local). El chat llama a `POST /chat`; las pantallas de rutinas llaman al REST bajo `/routines`.
 
 ### 3. Conexión desde fuera de casa
 
@@ -102,7 +114,7 @@ Con un modelo de nube, Ollama reenviaría la conversación a ollama.com y saldr�
 ## Documentación
 
 - [`docs/CONSTITUTION.md`](docs/CONSTITUTION.md): objetivo, alcance, principios y datos personales.
-- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md): mapa de capas, árbol de `src-server/app/` y criterios de ubicación de cada archivo.
+- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md): mapa de capas, árboles de `src-server/app/` y `src_mobile/`, y criterios de ubicación de cada archivo.
 - [`docs/CONTRIBUTING.md`](docs/CONTRIBUTING.md): cómo proponer cambios.
 - [`AGENTS.md`](AGENTS.md): reglas para agentes de IA.
 

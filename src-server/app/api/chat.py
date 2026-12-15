@@ -4,37 +4,25 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
+from app.api.dependencies import (
+    get_chat_model,
+    get_today,
+    get_training_reader,
+    get_training_writer,
+)
 from app.api.model.chat import ChatRequest, ChatResponse, MessageIn, MessageOut
 from app.services.chat import reply_to_chat
 from app.services.data_model.chat_message import ChatMessage
 from app.services.model.chat_model import ChatModel
+from app.services.model.training_reader import TrainingReader
+from app.services.model.training_writer import TrainingWriter
 from app.services.model.errors import (
     ModelNotFoundError,
     ModelUnavailableError,
     ModelWithoutToolsError,
 )
-from app.services.model.training_reader import TrainingReader
-from app.services.model.training_writer import TrainingWriter
-
 MAX_MESSAGES = 50
 CONVERSATION_LIMIT_CODE = "conversation_limit"
-
-
-def get_chat_model(request: Request) -> ChatModel:
-    return request.app.state.chat_model
-
-
-def get_training_reader(request: Request) -> TrainingReader:
-    return request.app.state.training_reader
-
-
-def get_training_writer(request: Request) -> TrainingWriter:
-    return request.app.state.training_writer
-
-
-def get_today(request: Request) -> date:
-    return request.app.state.today()
-
 
 router = APIRouter()
 

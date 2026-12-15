@@ -133,9 +133,13 @@ def model():
 
 
 @pytest.fixture
-def client(model):
+def client(model, database_path):
     # Reloj fijo: el día del prompt no cambia a medianoche.
-    return TestClient(create_app(chat_model=model, today=lambda: MONDAY))
+    return TestClient(
+        create_app(
+            chat_model=model, database_path=database_path, today=lambda: MONDAY
+        )
+    )
 
 
 def post(client, messages):
@@ -181,13 +185,15 @@ def test_requests_do_not_share_history(client, model):
     ]
 
 
-def failing_ollama_client(error):
+def failing_ollama_client(error, database_path):
     chat_model = OllamaChatModel("modelo-configurado", FailingClient(error))
-    return TestClient(create_app(chat_model=chat_model))
+    return TestClient(
+        create_app(chat_model=chat_model, database_path=database_path)
+    )
 
 
-def test_ollama_down_returns_503(caplog):
-    client = failing_ollama_client(ConnectionError("sin conexión"))
+def test_ollama_down_returns_503(caplog, database_path):
+    client = failing_ollama_client(ConnectionError("sin conexión"), database_path)
 
     with caplog.at_level(logging.DEBUG):
         response = post(client, [user(SECRET_TEXT)])
@@ -199,9 +205,9 @@ def test_ollama_down_returns_503(caplog):
     assert SECRET_TEXT not in caplog.text
 
 
-def test_missing_model_returns_503_with_model_name(caplog):
+def test_missing_model_returns_503_with_model_name(caplog, database_path):
     client = failing_ollama_client(
-        ollama.ResponseError("not found", status_code=404)
+        ollama.ResponseError("not found", status_code=404), database_path
     )
 
     with caplog.at_level(logging.DEBUG):
@@ -214,10 +220,10 @@ def test_missing_model_returns_503_with_model_name(caplog):
     assert SECRET_TEXT not in caplog.text
 
 
-def test_model_without_tools_returns_503_with_fixed_detail(caplog):
+def test_model_without_tools_returns_503_with_fixed_detail(caplog, database_path):
     ollama_text = f"texto-de-ollama does not support tools {SECRET_TEXT}"
     client = failing_ollama_client(
-        ollama.ResponseError(ollama_text, status_code=400)
+        ollama.ResponseError(ollama_text, status_code=400), database_path
     )
 
     with caplog.at_level(logging.DEBUG):
@@ -362,9 +368,12 @@ def test_extra_fields_are_not_sent_to_model(client, model):
     assert model.calls[0][1:] == [ChatMessage("user", "hola")]
 
 
-def test_unexpected_model_error_returns_500(caplog):
+def test_unexpected_model_error_returns_500(caplog, database_path):
     error = ollama.ResponseError("causa interna", status_code=500)
-    app = create_app(chat_model=OllamaChatModel("m", FailingClient(error)))
+    app = create_app(
+        chat_model=OllamaChatModel("m", FailingClient(error)),
+        database_path=database_path,
+    )
 
     with caplog.at_level(logging.DEBUG):
         response = post(
@@ -387,13 +396,16 @@ def test_unexpected_model_error_returns_500(caplog):
     [httpx.ReadError("corte"), httpx.RemoteProtocolError("corte")],
     ids=["red", "protocolo_remoto"],
 )
-def test_connection_cut_returns_503(caplog, error):
+def test_connection_cut_returns_503(caplog, error, database_path):
     stopped = post(
-        failing_ollama_client(ConnectionError("sin conexión")), [user("hola")]
+        failing_ollama_client(ConnectionError("sin conexión"), database_path),
+        [user("hola")],
     )
 
     with caplog.at_level(logging.DEBUG):
-        response = post(failing_ollama_client(error), [user(SECRET_TEXT)])
+        response = post(
+            failing_ollama_client(error, database_path), [user(SECRET_TEXT)]
+        )
 
     assert response.status_code == 503
     assert set(response.json()) == {"detail"}
@@ -407,9 +419,10 @@ def test_connection_cut_returns_503(caplog, error):
 @pytest.mark.parametrize(
     "content", [None, "", "  \n\t "], ids=["ausente", "vacio", "espacios"]
 )
-def test_empty_model_reply_returns_500(caplog, content):
+def test_empty_model_reply_returns_500(caplog, content, database_path):
     app = create_app(
-        chat_model=OllamaChatModel("m", ReplyingClient(content))
+        chat_model=OllamaChatModel("m", ReplyingClient(content)),
+        database_path=database_path,
     )
 
     with caplog.at_level(logging.DEBUG):

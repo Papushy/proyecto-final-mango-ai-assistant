@@ -1,4 +1,5 @@
 import logging
+import sqlite3
 
 import ollama
 import pytest
@@ -6,7 +7,9 @@ from fastapi.testclient import TestClient
 
 from app.application import create_app
 from app.database.sqlite.initialize import initialize_database
+from app.database.model.sqlite_usage_store import SqliteUsageStore
 from app.llm.model.ollama_chat import OllamaChatModel
+from app.services.chat_tools import GET_CATALOG_EXERCISES
 
 CHAT_ID = "11111111-1111-4111-8111-111111111111"
 SECRET_TEXT = "me-duele-la-rodilla-izquierda"
@@ -29,6 +32,31 @@ class CountingClient:
             message=ollama.Message(role="assistant", content="respuesta"),
             prompt_eval_count=prompt,
             eval_count=completion,
+        )
+
+
+class ToolThenFailClient:
+    """La primera llamada pide una función con sus tokens; la segunda falla."""
+
+    def __init__(self, error):
+        self.error = error
+        self.calls = 0
+
+    def chat(self, **kwargs):
+        self.calls += 1
+        if self.calls > 1:
+            raise self.error
+        function = ollama.Message.ToolCall.Function(
+            name=GET_CATALOG_EXERCISES, arguments={}
+        )
+        return ollama.ChatResponse(
+            message=ollama.Message(
+                role="assistant",
+                content="",
+                tool_calls=[ollama.Message.ToolCall(function=function)],
+            ),
+            prompt_eval_count=50,
+            eval_count=5,
         )
 
 
@@ -151,3 +179,47 @@ def test_usage_responses_never_carry_conversation_text(database_path):
 
     assert SECRET_TEXT not in client.get("/usage").text
     assert SECRET_TEXT not in client.get(f"/usage/{CHAT_ID}").text
+
+
+@pytest.mark.parametrize(
+    ("error", "status"),
+    [
+        (ConnectionError("sin conexión"), 503),
+        (ollama.ResponseError("causa interna", status_code=500), 500),
+    ],
+    ids=["modelo_no_disponible", "error_inesperado"],
+)
+def test_usage_of_first_call_is_kept_when_second_call_fails(
+    database_path, error, status
+):
+    client = make_client(database_path, ToolThenFailClient(error))
+
+    assert post(client, chat_id=CHAT_ID).status_code == status
+
+    usage = client.get(f"/usage/{CHAT_ID}").json()
+    assert usage["calls"] == 1
+    assert usage["prompt_tokens"] == 50
+    assert usage["completion_tokens"] == 5
+    assert usage["total_tokens"] == 55
+
+
+def test_failure_saving_usage_logs_only_the_error_type(
+    database_path, monkeypatch, caplog
+):
+    def failing_record(self, chat_id, usage):
+        raise sqlite3.OperationalError(f"texto-del-error {SECRET_TEXT}")
+
+    monkeypatch.setattr(SqliteUsageStore, "record", failing_record)
+    client = make_client(database_path, CountingClient((1, 1)))
+
+    with caplog.at_level(logging.DEBUG):
+        response = post(client, chat_id=CHAT_ID)
+
+    assert response.status_code == 200
+    assert response.json()["message"]["content"] == "respuesta"
+    warnings = [r for r in caplog.records if r.levelno == logging.WARNING]
+    assert len(warnings) == 1
+    assert "OperationalError" in warnings[0].getMessage()
+    assert warnings[0].exc_info is None
+    assert "texto-del-error" not in caplog.text
+    assert SECRET_TEXT not in caplog.text

@@ -11,10 +11,12 @@ from fastapi.testclient import TestClient
 from starlette import testclient as starlette_testclient
 
 from app.application import create_app
+from app.database.dao.exercises import create_exercise
 from app.database.dao.routines import create_routine
 from app.database.sqlite.initialize import initialize_database
 from app.llm.model.ollama_chat import OllamaChatModel
-from app.services.chat import PROFESSIONAL_NOTICE, SYSTEM_PROMPT
+from app.services.chat import APPLIED_PREFIX, PROFESSIONAL_NOTICE, SYSTEM_PROMPT
+from app.services.routine_changes import PROPOSAL_PREFIX
 from app.services.chat_tools import (
     GET_CATALOG_EXERCISES,
     GET_ROUTINE_FOR_DAY,
@@ -623,6 +625,24 @@ ROUTINE_ARGUMENTS = {
         {"name": "Zancadas", "sets": 3, "reps": 10, "weight_kg": None},
     ],
 }
+WRITE_TOOL_NAMES = frozenset(
+    {
+        "save_routine",
+        "edit_routine",
+        "delete_routine",
+        "save_exercise",
+        "edit_exercise",
+        "delete_exercise",
+    }
+)
+SOFTER_EDIT = {
+    "routine": "lunes",
+    "exercise": "Sentadilla",
+    "name": "Sentadilla",
+    "sets": 2,
+    "reps": 6,
+    "weight_kg": 60,
+}
 
 
 def stored_routines(database_path):
@@ -638,6 +658,34 @@ def stored_routines(database_path):
     finally:
         connection.close()
     return routines, exercises
+
+
+def seed_monday_routine(database_path):
+    connection = sqlite3.connect(database_path)
+    try:
+        routine = create_routine(connection, weekday="lunes", name="Pierna")
+        create_exercise(
+            connection,
+            routine_id=routine.id,
+            name="Sentadilla",
+            sets=4,
+            reps=6,
+            weight_kg=80,
+            order=1,
+        )
+        connection.commit()
+    finally:
+        connection.close()
+
+
+def tool_names_from_steps(*steps):
+    names = []
+    for step in steps:
+        if isinstance(step, Exception) or not getattr(step, "tool_calls", None):
+            continue
+        for tool_call in step.tool_calls:
+            names.append(tool_call.function.name)
+    return names
 
 
 def scripted_chat(database_path, *steps, **kwargs):
@@ -699,6 +747,209 @@ def test_rejection_keeps_the_database_unchanged(database_path):
     assert response.status_code == 200
     assert "Cambio guardado" not in proposed_text(response)
     assert stored_routines(database_path) == ([], [])
+
+
+def test_interview_before_catalog_when_preferences_missing(database_path):
+    interview = ollama.Message(
+        role="assistant",
+        content=(
+            "¿Cuál es tu objetivo, qué material tienes, tu nivel y qué grupos "
+            "musculares te interesan?"
+        ),
+    )
+    client, scripted = scripted_chat(database_path, interview)
+
+    response = post(client, [user("recomiéndame una rutina")])
+
+    assert response.status_code == 200
+    text = proposed_text(response).lower()
+    for word in ("objetivo", "material", "nivel", "muscular"):
+        assert word in text
+    assert stored_routines(database_path) == ([], [])
+    assert len(scripted.calls) == 1
+    assert not tool_names_from_steps(interview)
+
+
+def test_preferences_in_thread_allow_catalog_without_save(database_path):
+    catalog = tool_message(
+        GET_CATALOG_EXERCISES, {"muscle_group": "pecho", "level": "intermedio"}
+    )
+    proposal = ollama.Message(
+        role="assistant",
+        content="Press banca 4 series de 8 repeticiones con 40 kg.",
+    )
+    client, scripted = scripted_chat(database_path, catalog, proposal)
+    prompt = (
+        "Objetivo ganar masa, material mancuernas, nivel intermedio y me "
+        "interesa pecho. Recomiéndame una rutina."
+    )
+
+    response = post(client, [user(prompt)])
+
+    assert response.status_code == 200
+    assert "Press banca" in proposed_text(response)
+    assert stored_routines(database_path) == ([], [])
+    assert len(scripted.calls) == 2
+    assert tool_names_from_steps(catalog) == [GET_CATALOG_EXERCISES]
+    assert WRITE_TOOL_NAMES.isdisjoint(tool_names_from_steps(catalog, proposal))
+
+
+def test_daily_adaptation_keeps_the_database_unchanged(database_path):
+    seed_monday_routine(database_path)
+    steps = (
+        tool_message(GET_ROUTINE_FOR_DAY, {"day": "hoy"}),
+        ollama.Message(
+            role="assistant",
+            content="Hoy haz Sentadilla con 2 series de 6 repeticiones a 60 kg.",
+        ),
+    )
+    client, scripted = scripted_chat(database_path, *steps)
+    before = stored_routines(database_path)
+
+    response = post(
+        client, [user("hoy estoy agotado, adapta el entrenamiento de hoy")]
+    )
+
+    assert response.status_code == 200
+    assert "2 series" in proposed_text(response)
+    assert stored_routines(database_path) == before
+    assert len(scripted.calls) == 2
+    assert tool_names_from_steps(*steps) == [GET_ROUTINE_FOR_DAY]
+    assert json.loads(scripted.calls[1]["messages"][-1]["content"]) == {
+        "dia": "lunes",
+        "rutina": {
+            "nombre": "Pierna",
+            "ejercicios": [
+                {
+                    "nombre": "Sentadilla",
+                    "series": 4,
+                    "repeticiones": 6,
+                    "peso_kg": 80.0,
+                }
+            ],
+        },
+    }
+
+
+def test_adaptation_without_saved_routine_does_not_write(database_path):
+    steps = (
+        tool_message(GET_ROUTINE_FOR_DAY, {"day": "hoy"}),
+        ollama.Message(
+            role="assistant",
+            content=(
+                "No tienes rutina guardada para hoy; puedo recomendarte una "
+                "con una entrevista breve."
+            ),
+        ),
+    )
+    client, scripted = scripted_chat(database_path, *steps)
+
+    response = post(client, [user("estoy muy cansado, adapta el entreno de hoy")])
+
+    assert response.status_code == 200
+    assert "rutina" in proposed_text(response).lower()
+    assert stored_routines(database_path) == ([], [])
+    assert len(scripted.calls) == 2
+    assert WRITE_TOOL_NAMES.isdisjoint(tool_names_from_steps(*steps))
+    assert json.loads(scripted.calls[1]["messages"][-1]["content"]) == {
+        "dia": "lunes",
+        "rutina": None,
+    }
+
+
+def test_permanent_adaptation_saved_after_confirmation(database_path):
+    seed_monday_routine(database_path)
+    routine = tool_message(GET_ROUTINE_FOR_DAY, {"day": "hoy"})
+    adapt = ollama.Message(
+        role="assistant", content="Hoy baja Sentadilla a 2 series de 6 a 60 kg."
+    )
+    edit = tool_message("edit_exercise", SOFTER_EDIT)
+    final = ollama.Message(role="assistant", content="Queda aplicado.")
+    client, _ = scripted_chat(
+        database_path,
+        routine,
+        adapt,
+        edit,
+        final,
+        edit,
+        final,
+    )
+    tired = post(
+        client, [user("hoy estoy cansado, adapta el entrenamiento de hoy")]
+    )
+    adapt_text = proposed_text(tired)
+    permanent = post(
+        client,
+        [
+            user("hoy estoy cansado, adapta el entrenamiento de hoy"),
+            assistant(adapt_text),
+            user("deja ese cambio fijo en la rutina semanal"),
+        ],
+    )
+    proposal = proposed_text(permanent)
+    assert PROPOSAL_PREFIX in proposal
+    assert stored_routines(database_path)[1] == [("Sentadilla", 4, 6, 80.0)]
+
+    confirmed = post(
+        client,
+        [
+            user("hoy estoy cansado, adapta el entrenamiento de hoy"),
+            assistant(adapt_text),
+            user("deja ese cambio fijo en la rutina semanal"),
+            assistant(proposal),
+            user("sí"),
+        ],
+    )
+
+    assert confirmed.status_code == 200
+    assert APPLIED_PREFIX in proposed_text(confirmed)
+    assert stored_routines(database_path)[1] == [("Sentadilla", 2, 6, 60.0)]
+
+
+def test_permanent_adaptation_without_confirmation_keeps_routine(database_path):
+    seed_monday_routine(database_path)
+    edit = tool_message("edit_exercise", SOFTER_EDIT)
+    final = ollama.Message(role="assistant", content="Te lo propongo.")
+    client, _ = scripted_chat(database_path, edit, final, edit, final)
+    content = proposed_text(
+        post(client, [user("deja fijo en la rutina bajar las series de hoy")])
+    )
+
+    response = post(
+        client,
+        [
+            user("deja fijo en la rutina bajar las series de hoy"),
+            assistant(content),
+            user("no, mejor no"),
+        ],
+    )
+
+    assert response.status_code == 200
+    assert APPLIED_PREFIX not in proposed_text(response)
+    assert stored_routines(database_path)[1] == [("Sentadilla", 4, 6, 80.0)]
+
+
+def test_question_after_permanent_proposal_does_not_save(database_path):
+    seed_monday_routine(database_path)
+    edit = tool_message("edit_exercise", SOFTER_EDIT)
+    final = ollama.Message(role="assistant", content="Te lo propongo.")
+    client, _ = scripted_chat(database_path, edit, final, edit, final)
+    content = proposed_text(
+        post(client, [user("quiero dejar fijo el cambio de series de hoy")])
+    )
+
+    response = post(
+        client,
+        [
+            user("quiero dejar fijo el cambio de series de hoy"),
+            assistant(content),
+            user("¿Cuánto durará ese cambio en la rutina?"),
+        ],
+    )
+
+    assert response.status_code == 200
+    assert APPLIED_PREFIX not in proposed_text(response)
+    assert stored_routines(database_path)[1] == [("Sentadilla", 4, 6, 80.0)]
 
 
 def test_recommendation_saved_after_confirmation(database_path):

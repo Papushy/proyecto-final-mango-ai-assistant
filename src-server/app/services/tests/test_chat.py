@@ -451,6 +451,42 @@ def test_system_prompt_allows_confirmed_changes(reader, writer):
     assert len(model.tools[0]) == 8
 
 
+def test_system_prompt_covers_routine_interview(reader, writer):
+    model = FakeChatModel()
+
+    ask(model, reader, writer)
+
+    prompt = SYSTEM_PROMPT.lower()
+    for phrase in ("objetivo", "material", "nivel", "grupo muscular", "entrevista"):
+        assert phrase in prompt
+    assert "cerrada" in prompt or "catálogo" in prompt
+    assert "funciones de escritura" in prompt
+
+
+def test_system_prompt_covers_daily_adaptation_without_write(reader, writer):
+    model = FakeChatModel()
+
+    ask(model, reader, writer)
+
+    prompt = SYSTEM_PROMPT.lower()
+    for phrase in ("cansado", "agotado", "más suave", "hoy"):
+        assert phrase in prompt
+    assert "no modifica la rutina guardada" in prompt
+    assert "ni llama a funciones de escritura" in prompt
+
+
+def test_system_prompt_covers_permanent_adaptation_and_privacy(reader, writer):
+    model = FakeChatModel()
+
+    ask(model, reader, writer)
+
+    prompt = SYSTEM_PROMPT.lower()
+    assert "fijo" in prompt or "semanal" in prompt
+    assert "confirmación" in prompt
+    assert "argumentos" in prompt
+    assert "estado físico" in prompt or "sensaciones" in prompt
+
+
 def test_confirmation_to_saved_notice_does_not_write_again(reader, writer):
     description = proposed_description(reader, writer, save_call())
     history = [

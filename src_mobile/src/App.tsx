@@ -40,11 +40,12 @@ function App() {
           <span className="app-shell__logo" aria-hidden />
           <p className="app-shell__title">Mango AI Assistant</p>
         </div>
-        {tab === "conversation" ? (
+        <div className="app-shell__panel" hidden={tab !== "conversation"}>
           <ConversationPage serverBaseUrl={serverBaseUrl ?? undefined} />
-        ) : (
+        </div>
+        <div className="app-shell__panel" hidden={tab !== "routines"}>
           <RoutinesPage serverConfigVersion={serverConfigVersion} />
-        )}
+        </div>
         <ServerUrlPanel onSaved={handleServerUrl} />
       </main>
       <BottomNav active={tab} onChange={setTab} />

@@ -250,3 +250,49 @@ def test_create_app_respects_a_handler_already_on_the_app_logger(restored_logger
     application.create_app(chat_model=object())
 
     assert restored_loggers.handlers == [own]
+
+
+@pytest.mark.parametrize(
+    "origin",
+    [
+        "http://localhost:1420",
+        "https://tauri.localhost",
+        "http://192.168.1.10:1420",
+        "http://10.0.2.2:1420",
+        "tauri://localhost",
+    ],
+)
+def test_cors_allows_tauri_and_lan_origins(tmp_path, origin):
+    app = application.create_app(
+        chat_model=object(), database_path=tmp_path / "mango.db"
+    )
+    with TestClient(app) as client:
+        preflight = client.options(
+            "/routines",
+            headers={
+                "Origin": origin,
+                "Access-Control-Request-Method": "GET",
+            },
+        )
+        listed = client.get("/routines", headers={"Origin": origin})
+
+    assert preflight.status_code == 200
+    assert preflight.headers["access-control-allow-origin"] == origin
+    assert listed.headers["access-control-allow-origin"] == origin
+
+
+def test_cors_rejects_unrelated_origin(tmp_path):
+    app = application.create_app(
+        chat_model=object(), database_path=tmp_path / "mango.db"
+    )
+    origin = "https://evil.example"
+    with TestClient(app) as client:
+        preflight = client.options(
+            "/routines",
+            headers={
+                "Origin": origin,
+                "Access-Control-Request-Method": "GET",
+            },
+        )
+
+    assert preflight.headers.get("access-control-allow-origin") != origin

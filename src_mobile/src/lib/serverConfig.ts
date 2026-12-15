@@ -1,17 +1,7 @@
-import { load } from "@tauri-apps/plugin-store";
+import { settingsStore } from "./settingsStore";
 
 export const DEFAULT_SERVER_BASE_URL = "http://127.0.0.1:8000";
-const STORE_FILE = "settings.json";
 const SERVER_URL_KEY = "server_base_url";
-
-let storePromise: ReturnType<typeof load> | null = null;
-
-async function settingsStore() {
-  if (!storePromise) {
-    storePromise = load(STORE_FILE, { autoSave: true });
-  }
-  return storePromise;
-}
 
 export function normalizeBaseUrl(url: string): string {
   return url.trim().replace(/\/+$/, "");

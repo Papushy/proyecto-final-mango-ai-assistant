@@ -15,7 +15,7 @@ El servidor es una sola carpeta pequeña, en variante ligera: sin capa de domini
 | Infraestructura | `src-server/app/database/` | Dataclasses en `data_model/`, funciones de base en `dao/`, adaptadores en `model/` que implementan los puertos de lectura y de escritura de la Aplicación: el de lectura abre la base en modo solo lectura y el de escritura en lectura y escritura sin crearla, con una transacción por cambio, SQL en `sqlite/query/<tabla>/`, con los esquemas numerados y aplicados en orden; la versión del esquema se guarda en la base (`user_version`) y una base existente recibe los esquemas pendientes sin perder rutinas; fichero SQLite en `data/`, fuera del repositorio |
 | Shared | No aplica | |
 | Platform | No aplica | |
-| Raíz de composición | `src-server/app/application.py` | Crea la app de FastAPI y conecta las piezas. `uvicorn main:app` resuelve `app` por `src-server/main.py`, que solo la reexporta |
+| Raíz de composición | `src-server/app/application.py` | Crea la app de FastAPI, activa CORS para la WebView de Tauri y Vite, y conecta las piezas. `uvicorn main:app` resuelve `app` por `src-server/main.py`, que solo la reexporta |
 | Pruebas | `src-server/<carpeta>/tests/`, `src-server/app/tests/`, `src-server/tests/` | Junto a lo que prueban. `app/tests/` prueba la composición; `src-server/tests/` prueba que `main` reexporta `app` |
 
 ## Árbol y criterios de `src-server/app/`
@@ -63,7 +63,7 @@ src-server/app/
 - Una función que usa la base va en `database/dao/`. Recibe la conexión SQLite abierta y deja la confirmación de la transacción a quien la llama.
 - El SQL de producción va en `database/sqlite/query/<tabla>/`, un fichero `.sql` por sentencia, en `snake_case`. El esquema de una tabla lleva el prefijo `NNN_descripcion.sql` en la carpeta de esa tabla. `pragma/` y `sqlite_master/` agrupan esas sentencias. `sqlite/initialize.py` aplica los esquemas en orden. Los esquemas 003 y 004 del catálogo abarcan sus tres tablas y van en `catalogo_ejercicios/`.
 - Una clase que no es dataclass va en `model/` de su carpeta.
-- `application.py` crea la app y conecta las piezas (`create_app`, `model_from_environment`). `main.py` tiene una línea de código y reexporta `app` para `uvicorn main:app`.
+- `application.py` crea la app, activa CORS para la WebView de Tauri y Vite, y conecta las piezas (`create_app`, `model_from_environment`). `main.py` tiene una línea de código y reexporta `app` para `uvicorn main:app`.
 
 ## Mapa de capas: app móvil (`src_mobile/`)
 
@@ -75,7 +75,7 @@ Variante ligera: el frontend muestra pantallas y llama al servidor por HTTP; no 
 | Aplicación | `src_mobile/src/lib/` | URL base (`serverConfig`), consentimiento del chat y textos legales |
 | Infraestructura | `src_mobile/src/api/` | Clientes HTTP hacia `POST /chat` y el REST de rutinas |
 | Infraestructura | `src_mobile/src-tauri/` | Shell Tauri 2 y plugins nativos |
-| Raíz de composición | `src_mobile/src/main.tsx`, `src_mobile/src/App.tsx` | Entrada del frontend y cambio entre pantallas |
+| Raíz de composición | `src_mobile/src/main.tsx`, `src_mobile/src/App.tsx` | Entrada del frontend y cambio entre pantallas; conversación y rutinas quedan montadas para no perder el hilo del chat |
 | Pruebas | `src_mobile/src/**/*.test.ts` | Vitest, junto al módulo que prueban |
 
 Árbol orientativo del frontend:

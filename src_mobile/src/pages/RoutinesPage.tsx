@@ -1,8 +1,13 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { formatApiError } from "../api/apiError";
 import type { Routine } from "../api/routinesClient";
 import { listRoutines } from "../api/routinesClient";
 import { RoutineEditor } from "../components/routines/RoutineEditor";
+import {
+  MISSING_EDITED_ROUTINE_MESSAGE,
+  reconcileRoutineView,
+  type RoutineViewState,
+} from "../lib/routineView";
 import {
   WEEKDAYS,
   weekdayLabel,
@@ -13,16 +18,13 @@ type RoutinesPageProps = {
   serverConfigVersion?: number;
 };
 
-type ViewState =
-  | { kind: "list" }
-  | { kind: "create"; weekday: string }
-  | { kind: "edit"; weekday: string };
-
 export function RoutinesPage({ serverConfigVersion = 0 }: RoutinesPageProps) {
   const [routines, setRoutines] = useState<Routine[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [view, setView] = useState<ViewState>({ kind: "list" });
+  const [view, setView] = useState<RoutineViewState>({ kind: "list" });
+  const viewRef = useRef(view);
+  viewRef.current = view;
 
   const sortedRoutines = useMemo(
     () =>
@@ -47,7 +49,12 @@ export function RoutinesPage({ serverConfigVersion = 0 }: RoutinesPageProps) {
     setError(null);
     try {
       const data = await listRoutines();
+      const next = reconcileRoutineView(viewRef.current, data);
       setRoutines(data);
+      setView(next.view);
+      if (next.lostEdit) {
+        setError(MISSING_EDITED_ROUTINE_MESSAGE);
+      }
     } catch (err) {
       setError(formatApiError(err));
     } finally {

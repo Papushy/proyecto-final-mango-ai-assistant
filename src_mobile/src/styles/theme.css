@@ -55,6 +55,10 @@ input {
   width: 100%;
 }
 
+.app-shell__panel[hidden] {
+  display: none;
+}
+
 .app-shell__brand {
   display: flex;
   align-items: center;
@@ -429,6 +433,40 @@ input {
 
 .chat-legal__link {
   color: var(--mango-primary);
+  background: none;
+  border: 0;
+  padding: 0;
+  text-decoration: underline;
+  cursor: pointer;
+  text-align: left;
+}
+
+.chat-legal__dialog {
+  display: grid;
+  gap: 0.75rem;
+  padding: 0.75rem;
+  border-radius: 0.75rem;
+  border: 1px solid var(--mango-border);
+  background: var(--mango-surface-elevated);
+}
+
+.chat-legal__dialog-title {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.chat-legal__dialog-body {
+  margin: 0;
+  max-height: 14rem;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-size: 0.8rem;
+  color: var(--mango-text);
+}
+
+.chat-legal__dialog-close {
+  justify-self: start;
 }
 
 .chat-consent {

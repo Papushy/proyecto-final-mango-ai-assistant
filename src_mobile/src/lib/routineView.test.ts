@@ -1,0 +1,31 @@
+import { describe, expect, it } from "vitest";
+import { reconcileRoutineView } from "./routineView";
+
+describe("reconcileRoutineView", () => {
+  it("vuelve al listado si la rutina editada ya no está", () => {
+    expect(
+      reconcileRoutineView({ kind: "edit", weekday: "lunes" }, [
+        { weekday: "martes" },
+      ]),
+    ).toEqual({ view: { kind: "list" }, lostEdit: true });
+  });
+
+  it("conserva el editor si la rutina sigue en la lista", () => {
+    const view = { kind: "edit" as const, weekday: "lunes" };
+    expect(
+      reconcileRoutineView(view, [{ weekday: "lunes" }, { weekday: "martes" }]),
+    ).toEqual({ view, lostEdit: false });
+  });
+
+  it("no cierra la creación ni el listado", () => {
+    expect(reconcileRoutineView({ kind: "list" }, [])).toEqual({
+      view: { kind: "list" },
+      lostEdit: false,
+    });
+    const create = { kind: "create" as const, weekday: "lunes" };
+    expect(reconcileRoutineView(create, [])).toEqual({
+      view: create,
+      lostEdit: false,
+    });
+  });
+});

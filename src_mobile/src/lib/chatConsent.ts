@@ -1,23 +1,13 @@
-import { load } from "@tauri-apps/plugin-store";
 import {
   type ChatConsentRecord,
   isConsentRecordActive,
 } from "./chatConsentGate";
 import { CHAT_CONSENT_TEXT_VERSION } from "./legalCopy";
+import { settingsStore } from "./settingsStore";
 
-const STORE_FILE = "settings.json";
 const CONSENT_GRANTED_AT_KEY = "chat_consent_granted_at";
 const CONSENT_TEXT_VERSION_KEY = "chat_consent_text_version";
 const CONSENT_WITHDRAWN_AT_KEY = "chat_consent_withdrawn_at";
-
-let storePromise: ReturnType<typeof load> | null = null;
-
-async function settingsStore() {
-  if (!storePromise) {
-    storePromise = load(STORE_FILE, { autoSave: true });
-  }
-  return storePromise;
-}
 
 export async function readChatConsent(): Promise<ChatConsentRecord | null> {
   const store = await settingsStore();

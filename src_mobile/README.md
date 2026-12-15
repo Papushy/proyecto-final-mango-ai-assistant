@@ -42,6 +42,11 @@ npm run tauri dev
 
 En la app, el bloque **Servidor** permite cambiar y guardar la URL base del backend. El valor por defecto es `http://127.0.0.1:8000`. La preferencia se persiste en el dispositivo con el plugin `store` de Tauri.
 
+`127.0.0.1` es el propio dispositivo. En `tauri dev` en el PC coincide con el servidor. En Android hay que cambiarla:
+
+- Emulador: `http://10.0.2.2:8000` (alias del `127.0.0.1` del ordenador anfitrión).
+- Dispositivo físico: la IP de LAN del PC, por ejemplo `http://192.168.1.10:8000`, y el servidor escuchando en todas las interfaces (`.venv/Scripts/python -m uvicorn main:app --host 0.0.0.0`).
+
 ## Estructura del frontend
 
 - `src/pages/`: pantallas de conversación y rutinas

@@ -12,7 +12,11 @@ export const DATA_SUBJECT_SUMMARY =
 export const DPIA_LOCAL_PATH = "docs/dpia.md";
 
 export const DPIA_LOCAL_HINT =
-  "La información completa de la evaluación de impacto está en el fichero docs/dpia.md de tu copia local del proyecto.";
+  "La evaluación de impacto completa se abre en esta pantalla con «Abrir evaluación de impacto». En una copia de desarrollo del proyecto también está en el fichero docs/dpia.md.";
+
+export const DPIA_OPEN_LABEL = "Abrir evaluación de impacto (docs/dpia.md)";
+
+export const DPIA_CLOSE_LABEL = "Cerrar evaluación de impacto";
 
 export const CONSENT_CHECKBOX_LABEL =
   "Consiento el tratamiento de los datos de salud que pueda incluir esta conversación, solo para que el asistente me responda en este dispositivo.";

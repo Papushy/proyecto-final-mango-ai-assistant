@@ -1,0 +1,459 @@
+import json
+import logging
+import re
+import unicodedata
+from collections.abc import Mapping, Sequence
+from datetime import date
+from typing import Any
+
+from app.services.data_model.chat_message import ChatMessage, ToolCall
+from app.services.data_model.model_reply import ToolResult
+from app.services.data_model.training import RoutineDetail, RoutineExercise
+from app.services.model.errors import (
+    ExerciseNotFoundError,
+    RoutineDayTakenError,
+    RoutineNotFoundError,
+)
+from app.services.model.training_reader import TrainingReader
+from app.services.model.training_writer import TrainingWriter
+
+# En el orden de date.weekday().
+WEEKDAYS = (
+    "lunes",
+    "martes",
+    "miercoles",
+    "jueves",
+    "viernes",
+    "sabado",
+    "domingo",
+)
+TODAY = "hoy"
+SAVE_ROUTINE = "save_routine"
+EDIT_ROUTINE = "edit_routine"
+DELETE_ROUTINE = "delete_routine"
+SAVE_EXERCISE = "save_exercise"
+EDIT_EXERCISE = "edit_exercise"
+DELETE_EXERCISE = "delete_exercise"
+WRITE_TOOLS = (
+    SAVE_ROUTINE,
+    EDIT_ROUTINE,
+    DELETE_ROUTINE,
+    SAVE_EXERCISE,
+    EDIT_EXERCISE,
+    DELETE_EXERCISE,
+)
+# Lista cerrada, ya normalizada (ver normalize_text).
+CONFIRMATIONS = (
+    "si",
+    "vale",
+    "ok",
+    "confirmo",
+    "adelante",
+    "de acuerdo",
+    "hazlo",
+    "dale",
+    "guardalo",
+    "guardala",
+    "borralo",
+    "borrala",
+    "eliminalo",
+    "eliminala",
+)
+MAX_NAME_LENGTH = 100
+MAX_ROUTINE_EXERCISES = 20
+_DAY_LABELS = {"miercoles": "miércoles", "sabado": "sábado"}
+_LOGGER = logging.getLogger(__name__)
+
+
+class _InvalidArguments(Exception):
+    """Argumentos que no cumplen la forma; el mensaje no lleva sus valores."""
+
+
+def normalize_text(text: str) -> str:
+    # Minúsculas, sin tildes (la ñ pasa a n), signos como espacios y espacios
+    # colapsados.
+    decomposed = unicodedata.normalize("NFD", text.lower())
+    plain = "".join(c for c in decomposed if not unicodedata.combining(c))
+    return re.sub(r"[\W_]+", " ", plain).strip()
+
+
+def confirmation_for(messages: Sequence[ChatMessage]) -> str | None:
+    """Devuelve el mensaje del asistente confirmado por el último del usuario."""
+    if len(messages) < 2:
+        return None
+    last, previous = messages[-1], messages[-2]
+    if last.role != "user" or previous.role != "assistant":
+        return None
+    words = normalize_text(last.content)
+    if "no" in words.split():
+        return None
+    for confirmation in CONFIRMATIONS:
+        if words == confirmation or words.startswith(f"{confirmation} "):
+            return previous.content
+    return None
+
+
+def rejected_write_result() -> ToolResult:
+    return _error_result(
+        "Solo se procesa una función de escritura por mensaje; no se ha "
+        "propuesto ni guardado nada con esta llamada"
+    )
+
+
+def handle_change(
+    reader: TrainingReader,
+    writer: TrainingWriter,
+    call: ToolCall,
+    today: date,
+    confirmation: str | None,
+) -> ToolResult:
+    # Los errores no repiten los valores recibidos: pueden revelar datos de salud.
+    if not isinstance(call.arguments, Mapping):
+        return _error_result("Los argumentos deben ser un objeto")
+    arguments = call.arguments
+    today_weekday = WEEKDAYS[today.weekday()]
+    try:
+        if call.name == SAVE_ROUTINE:
+            change = _plan_save_routine(reader, arguments, today_weekday)
+        elif call.name == EDIT_ROUTINE:
+            change = _plan_edit_routine(reader, arguments, today_weekday)
+        elif call.name == DELETE_ROUTINE:
+            change = _plan_delete_routine(reader, arguments, today_weekday)
+        elif call.name == SAVE_EXERCISE:
+            change = _plan_save_exercise(reader, arguments, today_weekday)
+        elif call.name == EDIT_EXERCISE:
+            change = _plan_edit_exercise(reader, arguments, today_weekday)
+        elif call.name == DELETE_EXERCISE:
+            change = _plan_delete_exercise(reader, arguments, today_weekday)
+        else:
+            return _error_result("Función desconocida")
+    except _InvalidArguments as error:
+        return _error_result(str(error))
+
+    description, apply_change = change
+    confirmed = confirmation is not None and normalize_text(
+        description
+    ) in normalize_text(confirmation)
+    if not confirmed:
+        return _to_result(
+            {
+                "estado": "pendiente_de_confirmacion",
+                "descripcion": description,
+                "instruccion": (
+                    "El cambio NO está guardado. El servidor enseña el cambio "
+                    "al usuario y le pide confirmación; no digas que se ha "
+                    "guardado."
+                ),
+            },
+            proposed_change=description,
+        )
+    try:
+        apply_change(writer)
+    except (
+        RoutineDayTakenError,
+        RoutineNotFoundError,
+        ExerciseNotFoundError,
+    ) as error:
+        return _error_result(_store_error_message(error))
+    _LOGGER.info("Cambio de rutina guardado: %s", call.name)
+    return _to_result(
+        {"estado": "guardado", "descripcion": description},
+        applied_change=description,
+    )
+
+
+def describe_exercise(exercise: RoutineExercise) -> str:
+    return (
+        f"{exercise.name}: {exercise.sets} series x {exercise.reps} "
+        f"repeticiones, {_describe_weight(exercise.weight_kg)}"
+    )
+
+
+def describe_routine(routine: RoutineDetail) -> str:
+    exercises = "".join(f"\n- {describe_exercise(e)}" for e in routine.exercises)
+    return (
+        f"«{routine.name}» del {_day_label(routine.weekday)}"
+        f" con estos ejercicios:{exercises}"
+        if exercises
+        else f"«{routine.name}» del {_day_label(routine.weekday)} sin ejercicios"
+    )
+
+
+def _describe_weight(weight_kg: float | None) -> str:
+    if weight_kg is None:
+        return "sin peso"
+    if float(weight_kg).is_integer():
+        return f"{int(weight_kg)} kg"
+    return f"{weight_kg} kg"
+
+
+def _day_label(weekday: str) -> str:
+    return _DAY_LABELS.get(weekday, weekday)
+
+
+# Cada plan devuelve la descripción y la acción que la aplica con el escritor.
+
+
+def _plan_save_routine(reader, arguments, today_weekday):
+    weekday = _parse_day(arguments, "day", today_weekday)
+    name = _parse_name(arguments, "name")
+    exercises = _parse_exercise_list(arguments.get("exercises"))
+    replace = arguments.get("replace", False)
+    if replace is None:
+        replace = False
+    if not isinstance(replace, bool):
+        raise _InvalidArguments("replace debe ser verdadero o falso")
+    routine = RoutineDetail(weekday, name, exercises)
+    occupying = _routine_at(reader.get_routines(), weekday)
+    description = f"Guardar la rutina {describe_routine(routine)}"
+    if occupying is not None:
+        if not replace:
+            raise _InvalidArguments(
+                f"El {_day_label(weekday)} ya tiene la rutina "
+                f"«{occupying.name}». No propongas nada: pregunta al usuario "
+                "si quiere reemplazarla (vuelve a llamar con replace "
+                "verdadero) o elegir otro día"
+            )
+        description += (
+            f"\nSe eliminará antes la rutina {describe_routine(occupying)}"
+        )
+    return description, lambda writer: writer.save_routine(
+        routine, replace=replace
+    )
+
+
+def _plan_edit_routine(reader, arguments, today_weekday):
+    routines = reader.get_routines()
+    routine = _locate_routine(routines, arguments, today_weekday)
+    name = _parse_name(arguments, "name")
+    new_weekday = _parse_day(arguments, "day", today_weekday)
+    if new_weekday != routine.weekday:
+        occupying = _routine_at(routines, new_weekday)
+        if occupying is not None:
+            raise _InvalidArguments(
+                f"El {_day_label(new_weekday)} ya tiene la rutina "
+                f"«{occupying.name}». No propongas nada: pregunta al usuario "
+                "qué hacer"
+            )
+    description = (
+        f"Editar la rutina «{routine.name}» del {_day_label(routine.weekday)}"
+        f"\nAntes: «{routine.name}», {_day_label(routine.weekday)}"
+        f"\nDespués: «{name}», {_day_label(new_weekday)}"
+    )
+    return description, lambda writer: writer.edit_routine(
+        routine.weekday, name=name, new_weekday=new_weekday
+    )
+
+
+def _plan_delete_routine(reader, arguments, today_weekday):
+    routine = _locate_routine(reader.get_routines(), arguments, today_weekday)
+    description = f"Eliminar la rutina {describe_routine(routine)}"
+    return description, lambda writer: writer.delete_routine(routine.weekday)
+
+
+def _plan_save_exercise(reader, arguments, today_weekday):
+    routine = _locate_routine(reader.get_routines(), arguments, today_weekday)
+    exercise = _parse_exercise(arguments)
+    description = (
+        f"Guardar al final de la rutina «{routine.name}» del "
+        f"{_day_label(routine.weekday)} el ejercicio "
+        f"{describe_exercise(exercise)}"
+    )
+    return description, lambda writer: writer.save_exercise(
+        routine.weekday, exercise
+    )
+
+
+def _plan_edit_exercise(reader, arguments, today_weekday):
+    routine = _locate_routine(reader.get_routines(), arguments, today_weekday)
+    position, current = _locate_exercise(routine, arguments)
+    exercise = _parse_exercise(arguments)
+    description = (
+        f"Editar un ejercicio de la rutina «{routine.name}» del "
+        f"{_day_label(routine.weekday)}"
+        f"\nAntes: {describe_exercise(current)}"
+        f"\nDespués: {describe_exercise(exercise)}"
+    )
+    return description, lambda writer: writer.edit_exercise(
+        routine.weekday, position, exercise
+    )
+
+
+def _plan_delete_exercise(reader, arguments, today_weekday):
+    routine = _locate_routine(reader.get_routines(), arguments, today_weekday)
+    position, current = _locate_exercise(routine, arguments)
+    description = (
+        f"Eliminar de la rutina «{routine.name}» del "
+        f"{_day_label(routine.weekday)} el ejercicio "
+        f"{describe_exercise(current)}"
+    )
+    return description, lambda writer: writer.delete_exercise(
+        routine.weekday, position
+    )
+
+
+def _routine_at(
+    routines: Sequence[RoutineDetail], weekday: str
+) -> RoutineDetail | None:
+    return next((r for r in routines if r.weekday == weekday), None)
+
+
+def _locate_routine(
+    routines: Sequence[RoutineDetail],
+    arguments: Mapping[str, Any],
+    today_weekday: str,
+) -> RoutineDetail:
+    reference = _parse_text(arguments, "routine")
+    normalized = normalize_text(reference)
+    # Un nombre igual a un día de la semana se interpreta como día.
+    if normalized == TODAY:
+        normalized = today_weekday
+    if normalized in WEEKDAYS:
+        found = _routine_at(routines, normalized)
+        matches = [found] if found is not None else []
+    else:
+        matches = [r for r in routines if normalize_text(r.name) == normalized]
+    if len(matches) == 1:
+        return matches[0]
+    if not matches:
+        raise _InvalidArguments(
+            "La rutina no existe. Rutinas guardadas: "
+            f"{_list_routines(routines)}. No propongas nada: pregunta al "
+            "usuario cuál quiere"
+        )
+    raise _InvalidArguments(
+        "Hay más de una rutina con ese nombre: "
+        f"{_list_routines(matches)}. No propongas nada: pregunta al usuario "
+        "cuál quiere (puedes indicarla por su día)"
+    )
+
+
+def _locate_exercise(
+    routine: RoutineDetail, arguments: Mapping[str, Any]
+) -> tuple[int, RoutineExercise]:
+    reference = normalize_text(_parse_text(arguments, "exercise"))
+    numbered = list(enumerate(routine.exercises, start=1))
+    matches = [
+        (position, e) for position, e in numbered if normalize_text(e.name) == reference
+    ]
+    if not matches:
+        matches = [
+            (position, e)
+            for position, e in numbered
+            if reference in normalize_text(e.name)
+        ]
+    if len(matches) == 1:
+        return matches[0]
+    names = ", ".join(f"{position}. {e.name}" for position, e in (matches or numbered))
+    if not matches:
+        raise _InvalidArguments(
+            f"El ejercicio no está en la rutina. Ejercicios: {names}. No "
+            "propongas nada: pregunta al usuario cuál quiere"
+        )
+    raise _InvalidArguments(
+        f"Hay más de un ejercicio con ese nombre: {names}. No propongas "
+        "nada: pregunta al usuario cuál quiere"
+    )
+
+
+def _list_routines(routines: Sequence[RoutineDetail]) -> str:
+    if not routines:
+        return "ninguna"
+    return ", ".join(f"{_day_label(r.weekday)}: «{r.name}»" for r in routines)
+
+
+def _parse_day(
+    arguments: Mapping[str, Any], key: str, today_weekday: str
+) -> str:
+    value = arguments.get(key)
+    if isinstance(value, str):
+        value = normalize_text(value)
+    if value == TODAY:
+        return today_weekday
+    if value not in WEEKDAYS:
+        raise _InvalidArguments(
+            f"Falta {key} o no es válido; admitidos: "
+            f"{', '.join((TODAY, *WEEKDAYS))}"
+        )
+    return value
+
+
+def _parse_text(arguments: Mapping[str, Any], key: str) -> str:
+    value = arguments.get(key)
+    if not isinstance(value, str) or not value.strip():
+        raise _InvalidArguments(f"Falta {key} o no es un texto")
+    if len(value.strip()) > MAX_NAME_LENGTH:
+        raise _InvalidArguments(
+            f"{key} no puede pasar de {MAX_NAME_LENGTH} caracteres"
+        )
+    return value.strip()
+
+
+def _parse_name(arguments: Mapping[str, Any], key: str) -> str:
+    return _parse_text(arguments, key)
+
+
+def _parse_positive_int(arguments: Mapping[str, Any], key: str) -> int:
+    value = arguments.get(key)
+    if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
+        raise _InvalidArguments(f"{key} debe ser un entero mayor que cero")
+    return value
+
+
+def _parse_exercise(arguments: Mapping[str, Any]) -> RoutineExercise:
+    weight = arguments.get("weight_kg")
+    if weight is not None and (
+        isinstance(weight, bool)
+        or not isinstance(weight, (int, float))
+        or not weight >= 0
+        or weight == float("inf")
+    ):
+        raise _InvalidArguments("weight_kg debe ser nulo o un número no negativo")
+    return RoutineExercise(
+        _parse_name(arguments, "name"),
+        _parse_positive_int(arguments, "sets"),
+        _parse_positive_int(arguments, "reps"),
+        weight,
+    )
+
+
+def _parse_exercise_list(value: Any) -> tuple[RoutineExercise, ...]:
+    if not isinstance(value, (list, tuple)) or not value:
+        raise _InvalidArguments("exercises debe ser una lista de ejercicios")
+    if len(value) > MAX_ROUTINE_EXERCISES:
+        raise _InvalidArguments(
+            f"exercises admite como mucho {MAX_ROUTINE_EXERCISES} ejercicios"
+        )
+    exercises = []
+    for item in value:
+        if not isinstance(item, Mapping):
+            raise _InvalidArguments("Cada ejercicio debe ser un objeto")
+        exercises.append(_parse_exercise(item))
+    return tuple(exercises)
+
+
+def _store_error_message(error: Exception) -> str:
+    if isinstance(error, RoutineDayTakenError):
+        reason = "el día ya tiene otra rutina"
+    elif isinstance(error, RoutineNotFoundError):
+        reason = "la rutina ya no existe"
+    else:
+        reason = "el ejercicio ya no existe"
+    return f"No se ha guardado nada: {reason}. Pregunta al usuario qué hacer"
+
+
+def _to_result(
+    payload: Mapping[str, Any],
+    *,
+    proposed_change: str | None = None,
+    applied_change: str | None = None,
+) -> ToolResult:
+    return ToolResult(
+        json.dumps(payload, ensure_ascii=False),
+        proposed_change=proposed_change,
+        applied_change=applied_change,
+    )
+
+
+def _error_result(message: str) -> ToolResult:
+    return _to_result({"error": message})

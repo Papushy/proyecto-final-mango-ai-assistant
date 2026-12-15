@@ -613,3 +613,236 @@ def test_ollama_500_in_a_tool_turn_keeps_its_text_out_of_logs(
     assert "ResponseError" not in trace
     for text in (ollama_text, SECRET_TEXT):
         assert text not in trace
+
+
+ROUTINE_ARGUMENTS = {
+    "day": "jueves",
+    "name": "Pierna",
+    "exercises": [
+        {"name": "Sentadilla", "sets": 4, "reps": 6, "weight_kg": 80},
+        {"name": "Zancadas", "sets": 3, "reps": 10, "weight_kg": None},
+    ],
+}
+
+
+def stored_routines(database_path):
+    connection = sqlite3.connect(database_path)
+    try:
+        routines = connection.execute(
+            "SELECT dia, nombre FROM rutinas ORDER BY id"
+        ).fetchall()
+        exercises = connection.execute(
+            "SELECT nombre, series, repeticiones, peso_kg FROM ejercicios "
+            "ORDER BY orden"
+        ).fetchall()
+    finally:
+        connection.close()
+    return routines, exercises
+
+
+def scripted_chat(database_path, *steps, **kwargs):
+    client = ScriptedClient(*steps)
+    app = create_app(
+        chat_model=OllamaChatModel("m", client),
+        database_path=database_path,
+        today=lambda: MONDAY,
+        **kwargs,
+    )
+    return TestClient(app, raise_server_exceptions=False), client
+
+
+def proposed_text(response):
+    return response.json()["message"]["content"]
+
+
+def test_routine_saved_only_after_confirmation(database_path):
+    save = tool_message("save_routine", ROUTINE_ARGUMENTS)
+    final = ollama.Message(role="assistant", content="Aquí tienes la rutina.")
+    client, _ = scripted_chat(database_path, save, final, save, final)
+
+    first = post(client, [user("hazme una rutina para el jueves")])
+
+    assert first.status_code == 200
+    content = proposed_text(first)
+    for text in ("Pierna", "jueves", "Sentadilla", "Zancadas", "sin peso"):
+        assert text in content
+    assert stored_routines(database_path) == ([], [])
+
+    second = post(
+        client,
+        [
+            user("hazme una rutina para el jueves"),
+            assistant(content),
+            user("sí"),
+        ],
+    )
+
+    assert second.status_code == 200
+    assert "Cambio guardado" in proposed_text(second)
+    assert stored_routines(database_path) == (
+        [("jueves", "Pierna")],
+        [("Sentadilla", 4, 6, 80.0), ("Zancadas", 3, 10, None)],
+    )
+
+
+def test_rejection_keeps_the_database_unchanged(database_path):
+    save = tool_message("save_routine", ROUTINE_ARGUMENTS)
+    final = ollama.Message(role="assistant", content="Vale.")
+    client, _ = scripted_chat(database_path, save, final, save, final)
+    content = proposed_text(post(client, [user("rutina para el jueves")]))
+
+    response = post(
+        client,
+        [user("rutina para el jueves"), assistant(content), user("no, déjalo")],
+    )
+
+    assert response.status_code == 200
+    assert "Cambio guardado" not in proposed_text(response)
+    assert stored_routines(database_path) == ([], [])
+
+
+def test_recommendation_saved_after_confirmation(database_path):
+    catalog = tool_message(GET_CATALOG_EXERCISES, {"muscle_group": "pecho"})
+    save = tool_message("save_routine", ROUTINE_ARGUMENTS)
+    final = ollama.Message(role="assistant", content="Listo.")
+    client, _ = scripted_chat(
+        database_path,
+        catalog,
+        ollama.Message(role="assistant", content="Te recomiendo Sentadilla."),
+        save,
+        final,
+        save,
+        final,
+    )
+    recommendation = proposed_text(post(client, [user("recomiéndame ejercicios")]))
+
+    proposal = proposed_text(
+        post(
+            client,
+            [
+                user("recomiéndame ejercicios"),
+                assistant(recommendation),
+                user("guárdalos como rutina del jueves"),
+            ],
+        )
+    )
+    assert stored_routines(database_path) == ([], [])
+
+    response = post(
+        client,
+        [
+            user("recomiéndame ejercicios"),
+            assistant(recommendation),
+            user("guárdalos como rutina del jueves"),
+            assistant(proposal),
+            user("vale"),
+        ],
+    )
+
+    assert response.status_code == 200
+    routines, exercises = stored_routines(database_path)
+    assert routines == [("jueves", "Pierna")]
+    assert [e[0] for e in exercises] == ["Sentadilla", "Zancadas"]
+
+
+def test_taken_day_asks_instead_of_proposing(database_path):
+    connection = sqlite3.connect(database_path)
+    try:
+        create_routine(connection, weekday="jueves", name="Vieja")
+        connection.commit()
+    finally:
+        connection.close()
+    client, scripted = scripted_chat(
+        database_path,
+        tool_message("save_routine", ROUTINE_ARGUMENTS),
+        ollama.Message(role="assistant", content="¿La reemplazo?"),
+    )
+
+    response = post(client, [user("rutina para el jueves")])
+
+    assert response.status_code == 200
+    assert proposed_text(response) == "¿La reemplazo?"
+    assert stored_routines(database_path)[0] == [("jueves", "Vieja")]
+    tool_result = scripted.calls[1]["messages"][-1]
+    assert "Vieja" in tool_result["content"]
+
+
+def test_replace_flow_through_the_api(database_path):
+    connection = sqlite3.connect(database_path)
+    try:
+        create_routine(connection, weekday="jueves", name="Vieja")
+        connection.commit()
+    finally:
+        connection.close()
+    replace = tool_message("save_routine", {**ROUTINE_ARGUMENTS, "replace": True})
+    final = ollama.Message(role="assistant", content="Hecho.")
+    client, _ = scripted_chat(database_path, replace, final, replace, final)
+    content = proposed_text(post(client, [user("reemplázala")]))
+    assert "Vieja" in content
+
+    post(client, [user("reemplázala"), assistant(content), user("sí")])
+
+    assert stored_routines(database_path)[0] == [("jueves", "Pierna")]
+
+
+def test_write_arguments_not_in_response_or_logs(database_path, caplog):
+    invalid = {"day": SECRET_TEXT, "name": SECRET_TEXT, "exercises": SECRET_TEXT}
+    client, _ = scripted_chat(
+        database_path,
+        tool_message("save_routine", invalid),
+        ollama.Message(role="assistant", content="final"),
+    )
+
+    with caplog.at_level(logging.DEBUG):
+        response = post(client, [user(SECRET_TEXT)])
+
+    assert response.status_code == 200
+    assert response.json()["message"]["content"] == "final"
+    assert SECRET_TEXT not in response.text
+    assert SECRET_TEXT not in caplog.text
+    assert stored_routines(database_path) == ([], [])
+
+
+def test_saved_change_is_logged_without_values(database_path, caplog):
+    save = tool_message("save_routine", ROUTINE_ARGUMENTS)
+    final = ollama.Message(role="assistant", content="Listo.")
+    client, _ = scripted_chat(database_path, save, final, save, final)
+    content = proposed_text(post(client, [user("rutina")]))
+
+    with caplog.at_level(logging.DEBUG):
+        post(client, [user("rutina"), assistant(content), user("sí")])
+
+    assert "save_routine" in caplog.text
+    for text in ("Pierna", "jueves", "Sentadilla", "Zancadas", "80"):
+        assert text not in caplog.text
+
+
+def test_write_to_a_locked_database_returns_500_without_text(
+    database_path, caplog
+):
+    save = tool_message("save_routine", ROUTINE_ARGUMENTS)
+    final = ollama.Message(role="assistant", content="Listo.")
+    client, _ = scripted_chat(database_path, save, final, save, final)
+    content = proposed_text(post(client, [user(SECRET_TEXT)]))
+    blocker = sqlite3.connect(database_path, timeout=0)
+    blocker.execute("BEGIN EXCLUSIVE")
+    app = create_app(
+        chat_model=OllamaChatModel("m", ScriptedClient(save, final)),
+        database_path=database_path,
+        today=lambda: MONDAY,
+    )
+    locked = TestClient(app, raise_server_exceptions=False)
+    history = [user(SECRET_TEXT), assistant(content), user("sí")]
+
+    try:
+        with caplog.at_level(logging.DEBUG):
+            response = post(locked, history)
+    finally:
+        blocker.rollback()
+        blocker.close()
+
+    assert response.status_code == 500
+    assert SECRET_TEXT not in response.text
+    assert "Pierna" not in response.text
+    assert SECRET_TEXT not in caplog.text
+    assert stored_routines(database_path) == ([], [])

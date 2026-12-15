@@ -13,6 +13,17 @@ from app.services.data_model.training import (
 from app.services.model.training_reader import TrainingReader
 
 
+_WEEKDAY_ORDER = (
+    "lunes",
+    "martes",
+    "miercoles",
+    "jueves",
+    "viernes",
+    "sabado",
+    "domingo",
+)
+
+
 class SqliteTrainingReader(TrainingReader):
     def __init__(self, database_path: Path) -> None:
         self._database_path = database_path
@@ -31,6 +42,29 @@ class SqliteTrainingReader(TrainingReader):
                 for row in rows
             ),
         )
+
+    def get_routines(self) -> list[RoutineDetail]:
+        with self._connect() as connection:
+            rows = routines.get_routines(connection)
+            details = [
+                RoutineDetail(
+                    weekday=routine.weekday,
+                    name=routine.name,
+                    exercises=tuple(
+                        RoutineExercise(
+                            exercise.name,
+                            exercise.sets,
+                            exercise.reps,
+                            exercise.weight_kg,
+                        )
+                        for exercise in exercises.get_exercises_by_routine_id(
+                            connection, routine.id
+                        )
+                    ),
+                )
+                for routine in rows
+            ]
+        return sorted(details, key=lambda detail: _WEEKDAY_ORDER.index(detail.weekday))
 
     def get_catalog_exercises(
         self,

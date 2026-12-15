@@ -4,6 +4,7 @@ from app.api.model.chat import ChatRequest, ChatResponse, MessageIn, MessageOut
 from app.database.data_model.exercise import Exercise
 from app.database.data_model.routine import Routine
 from app.database.model.sqlite_training_reader import SqliteTrainingReader
+from app.database.model.sqlite_training_writer import SqliteTrainingWriter
 from app.llm.model.ollama_chat import OllamaChatModel
 from app.services.data_model.chat_message import ChatMessage, ToolCall
 from app.services.data_model.model_reply import (
@@ -18,8 +19,15 @@ from app.services.data_model.training import (
     RoutineExercise,
 )
 from app.services.model.chat_model import ChatModel
-from app.services.model.errors import ModelNotFoundError, ModelUnavailableError
+from app.services.model.errors import (
+    ExerciseNotFoundError,
+    ModelNotFoundError,
+    ModelUnavailableError,
+    RoutineDayTakenError,
+    RoutineNotFoundError,
+)
 from app.services.model.training_reader import TrainingReader
+from app.services.model.training_writer import TrainingWriter
 
 
 def test_dataclasses_and_other_classes_live_in_their_folders():
@@ -47,6 +55,11 @@ def test_dataclasses_and_other_classes_live_in_their_folders():
         OllamaChatModel: "app.llm.model",
         TrainingReader: "app.services.model",
         SqliteTrainingReader: "app.database.model",
+        TrainingWriter: "app.services.model",
+        SqliteTrainingWriter: "app.database.model",
+        RoutineDayTakenError: "app.services.model",
+        RoutineNotFoundError: "app.services.model",
+        ExerciseNotFoundError: "app.services.model",
     }
 
     for cls, package in dataclasses.items():

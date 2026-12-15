@@ -74,6 +74,42 @@ def test_routine_for_weekday_with_exercises_in_order(database_path, reader):
     assert reader.get_routine_for_weekday("martes") is None
 
 
+def test_get_routines_in_weekday_order(database_path, reader):
+    def add(connection):
+        # Se insertan desordenadas: el orden sale del día de la semana.
+        for weekday in ("viernes", "lunes", "domingo", "miercoles"):
+            routine = create_routine(connection, weekday=weekday, name=weekday.title())
+            for name, order in (("Segundo", 2), ("Primero", 1)):
+                create_exercise(
+                    connection,
+                    routine_id=routine.id,
+                    name=name,
+                    sets=3,
+                    reps=10,
+                    weight_kg=None,
+                    order=order,
+                )
+
+    assert reader.get_routines() == []
+    write(database_path, add)
+
+    result = reader.get_routines()
+
+    assert [r.weekday for r in result] == ["lunes", "miercoles", "viernes", "domingo"]
+    for routine in result:
+        assert routine.exercises == (
+            RoutineExercise("Primero", 3, 10, None),
+            RoutineExercise("Segundo", 3, 10, None),
+        )
+    assert result[0] == reader.get_routine_for_weekday("lunes")
+
+
+def test_get_routines_includes_routines_without_exercises(database_path, reader):
+    write(database_path, lambda c: create_routine(c, weekday="martes", name="Vacia"))
+
+    assert reader.get_routines() == [RoutineDetail("martes", "Vacia", ())]
+
+
 def test_catalog_filters_by_group_and_equipment(reader):
     everything = {exercise.name for exercise in query(reader)}
 
@@ -144,8 +180,8 @@ def test_catalog_filters_are_the_dao_vocabulary(tmp_path):
 
 @pytest.mark.parametrize(
     "read",
-    [lambda r: r.get_routine_for_weekday("lunes"), query],
-    ids=["rutina", "catalogo"],
+    [lambda r: r.get_routine_for_weekday("lunes"), lambda r: r.get_routines(), query],
+    ids=["rutina", "rutinas", "catalogo"],
 )
 def test_missing_database_is_not_created(tmp_path, read):
     database_path = tmp_path / "mango.db"
@@ -170,9 +206,10 @@ def test_each_query_opens_read_only_and_closes(reader, monkeypatch):
     monkeypatch.setattr(sqlite3, "connect", spy)
 
     reader.get_routine_for_weekday("lunes")
+    reader.get_routines()
     query(reader)
 
-    assert len(opened) == 2
+    assert len(opened) == 3
     for connection in opened:
         with pytest.raises(sqlite3.ProgrammingError):
             connection.execute("SELECT 1")

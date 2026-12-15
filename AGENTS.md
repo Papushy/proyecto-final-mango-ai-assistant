@@ -11,7 +11,7 @@ Objetivo, alcance y principios: [docs/CONSTITUTION.md](docs/CONSTITUTION.md).
 
 ## Comandos
 
-Stack: app Tauri 2 con frontend en TypeScript, y servidor local en Python con FastAPI, SQLite y Ollama. Del servidor existen la base de datos (`src-server/app/database/`) y la API, con `POST /chat` y el agente con funciones de lectura de rutinas y del catálogo; las funciones de escritura y la app aún no existen. Los comandos que faltan se fijan al crear cada parte:
+Stack: app Tauri 2 con frontend en TypeScript, y servidor local en Python con FastAPI, SQLite y Ollama. Del servidor existen la base de datos (`src-server/app/database/`) y la API, con `POST /chat` y el agente con funciones de consulta de rutinas y del catálogo, y de escritura de rutinas y ejercicios; la app aún no existe. Los comandos que faltan se fijan al crear cada parte:
 
 - Servidor, desde `src-server/`: crear el entorno con `python -m venv .venv`, instalar con `.venv/Scripts/python -m pip install -r requirements.txt` y probar con `.venv/Scripts/python -m pytest -q`. Arrancar con `.venv/Scripts/python -m uvicorn main:app`, con Ollama en marcha. La raíz de composición y el resto de rutas las fija [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). En Linux y macOS, el intérprete es `.venv/bin/python`.
 - App móvil (prevista): instalar, probar y arrancar con `npm install`, `npm test` y `npm run tauri android dev`.

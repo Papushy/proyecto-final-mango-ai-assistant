@@ -14,6 +14,7 @@ from app.services.model.errors import (
     ModelWithoutToolsError,
 )
 from app.services.model.training_reader import TrainingReader
+from app.services.model.training_writer import TrainingWriter
 
 MAX_MESSAGES = 50
 CONVERSATION_LIMIT_CODE = "conversation_limit"
@@ -25,6 +26,10 @@ def get_chat_model(request: Request) -> ChatModel:
 
 def get_training_reader(request: Request) -> TrainingReader:
     return request.app.state.training_reader
+
+
+def get_training_writer(request: Request) -> TrainingWriter:
+    return request.app.state.training_writer
 
 
 def get_today(request: Request) -> date:
@@ -43,6 +48,7 @@ def chat(
     body: ChatRequest,
     chat_model: ChatModel = Depends(get_chat_model),
     training_reader: TrainingReader = Depends(get_training_reader),
+    training_writer: TrainingWriter = Depends(get_training_writer),
     today: date = Depends(get_today),
 ):
     if len(body.messages) > MAX_MESSAGES:
@@ -60,7 +66,9 @@ def chat(
         ChatMessage(message.role, message.content) for message in body.messages
     ]
     try:
-        reply = reply_to_chat(chat_model, training_reader, messages, today)
+        reply = reply_to_chat(
+            chat_model, training_reader, training_writer, messages, today
+        )
     except ModelUnavailableError as error:
         raise HTTPException(
             status_code=503,

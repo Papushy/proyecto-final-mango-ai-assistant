@@ -6,11 +6,14 @@ from fastapi.testclient import TestClient
 
 from app import application
 from app.database.model.sqlite_training_reader import SqliteTrainingReader
+from app.database.model.sqlite_training_writer import SqliteTrainingWriter
 from app.database.sqlite.initialize import (
     LATEST_VERSION,
     SCHEMAS_FOLDER,
     initialize_database,
 )
+from app.services.data_model.training import RoutineDetail
+from app.services.model.errors import RoutineNotFoundError
 
 
 @pytest.mark.parametrize(
@@ -182,3 +185,23 @@ def test_create_app_wires_reader_and_clock(tmp_path):
         reader.get_routine_for_weekday("lunes")
     initialize_database(database_path)
     assert reader.get_routine_for_weekday("lunes") is None
+
+
+def test_create_app_wires_writer(tmp_path):
+    database_path = tmp_path / "mango.db"
+    app = application.create_app(chat_model=object(), database_path=database_path)
+
+    writer = app.state.training_writer
+
+    assert isinstance(writer, SqliteTrainingWriter)
+    # Escribe en la ruta recibida y no crea la base.
+    with pytest.raises(sqlite3.OperationalError):
+        writer.delete_routine("lunes")
+    assert not database_path.exists()
+    initialize_database(database_path)
+    with pytest.raises(RoutineNotFoundError):
+        writer.delete_routine("lunes")
+    writer.save_routine(RoutineDetail("lunes", "Empuje", ()), replace=False)
+    assert app.state.training_reader.get_routine_for_weekday("lunes") == RoutineDetail(
+        "lunes", "Empuje", ()
+    )

@@ -9,10 +9,10 @@ El servidor es una sola carpeta pequeña, en variante ligera: sin capa de domini
 | Rol | Ruta o glob | Notas |
 | --- | --- | --- |
 | Presentación | `src-server/app/api/` | Rutas de FastAPI; modelos Pydantic en `api/model/` |
-| Aplicación | `src-server/app/services/` | Casos de uso; funciones del agente en `services/chat_tools.py`; dataclasses en `services/data_model/`; puertos del modelo y de lectura de rutinas y catálogo en `services/model/`; no importa FastAPI, `ollama`, `sqlite3` ni `app/database/` |
+| Aplicación | `src-server/app/services/` | Casos de uso; funciones del agente en `services/chat_tools.py`; dataclasses en `services/data_model/`; puertos del modelo, de lectura de rutinas y catálogo y de escritura de rutinas en `services/model/`; no importa FastAPI, `ollama`, `sqlite3` ni `app/database/` |
 | Dominio | No aplica | Variante ligera: sin capa de dominio propia |
 | Infraestructura | `src-server/app/llm/` | Adaptador de Ollama en `llm/model/`; implementa el puerto del modelo de la Aplicación |
-| Infraestructura | `src-server/app/database/` | Dataclasses en `data_model/`, funciones de base en `dao/`, adaptador en `model/` que implementa el puerto de lectura de la Aplicación con la base en modo solo lectura, SQL en `sqlite/query/<tabla>/`, con los esquemas numerados y aplicados en orden; la versión del esquema se guarda en la base (`user_version`) y una base existente recibe los esquemas pendientes sin perder rutinas; fichero SQLite en `data/`, fuera del repositorio |
+| Infraestructura | `src-server/app/database/` | Dataclasses en `data_model/`, funciones de base en `dao/`, adaptadores en `model/` que implementan los puertos de lectura y de escritura de la Aplicación: el de lectura abre la base en modo solo lectura y el de escritura en lectura y escritura sin crearla, con una transacción por cambio, SQL en `sqlite/query/<tabla>/`, con los esquemas numerados y aplicados en orden; la versión del esquema se guarda en la base (`user_version`) y una base existente recibe los esquemas pendientes sin perder rutinas; fichero SQLite en `data/`, fuera del repositorio |
 | Shared | No aplica | |
 | Platform | No aplica | |
 | Raíz de composición | `src-server/app/application.py` | Crea la app de FastAPI y conecta las piezas. `uvicorn main:app` resuelve `app` por `src-server/main.py`, que solo la reexporta |
@@ -30,8 +30,9 @@ src-server/app/
     tests/
   services/               aplicación: casos de uso
     chat_tools.py         funciones del agente
+    routine_changes.py    cambios de rutinas con confirmación
     data_model/           dataclasses de la conversación y de las lecturas
-    model/                puertos del modelo y de lectura, y excepciones
+    model/                puertos del modelo, de lectura y de escritura, y excepciones
     tests/
   llm/                    infraestructura del modelo
     model/                adaptador de Ollama
@@ -41,7 +42,7 @@ src-server/app/
     data_model/           dataclasses de rutinas y ejercicios
     dao/                  funciones de base
       tests/
-    model/                adaptador del puerto de lectura
+    model/                adaptadores de los puertos de lectura y de escritura
       tests/
     sqlite/
       initialize.py       arranque de la base y migraciones

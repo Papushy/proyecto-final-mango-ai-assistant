@@ -10,6 +10,7 @@ from fastapi.exceptions import RequestValidationError
 
 from app.api.chat import router, validation_error_handler
 from app.database.model.sqlite_training_reader import SqliteTrainingReader
+from app.database.model.sqlite_training_writer import SqliteTrainingWriter
 from app.database.sqlite.initialize import DATABASE_PATH, initialize_database
 from app.llm.model.ollama_chat import OllamaChatModel
 from app.services.model.chat_model import ChatModel
@@ -50,6 +51,7 @@ def create_app(
     app = FastAPI(lifespan=lifespan)
     app.state.chat_model = chat_model
     app.state.training_reader = SqliteTrainingReader(database_path)
+    app.state.training_writer = SqliteTrainingWriter(database_path)
     app.state.today = today
     app.include_router(router)
     app.add_exception_handler(RequestValidationError, validation_error_handler)

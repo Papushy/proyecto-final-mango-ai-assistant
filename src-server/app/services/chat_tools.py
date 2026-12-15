@@ -12,18 +12,20 @@ from app.services.data_model.training import (
     CatalogFilters,
 )
 from app.services.model.training_reader import TrainingReader
-
-# En el orden de date.weekday().
-WEEKDAYS = (
-    "lunes",
-    "martes",
-    "miercoles",
-    "jueves",
-    "viernes",
-    "sabado",
-    "domingo",
+from app.services.model.training_writer import TrainingWriter
+from app.services.routine_changes import (
+    DELETE_EXERCISE,
+    DELETE_ROUTINE,
+    EDIT_EXERCISE,
+    EDIT_ROUTINE,
+    SAVE_EXERCISE,
+    SAVE_ROUTINE,
+    TODAY,
+    WEEKDAYS,
+    WRITE_TOOLS,
+    handle_change,
 )
-TODAY = "hoy"
+
 GET_ROUTINE_FOR_DAY = "get_routine_for_day"
 GET_CATALOG_EXERCISES = "get_catalog_exercises"
 # Uno por cada grupo muscular del catálogo: con menos, el corte deja grupos fuera.
@@ -36,7 +38,7 @@ def weekday_for(day: date) -> str:
 
 def build_tools(
     filters: CatalogFilters,
-) -> tuple[ToolDefinition, ToolDefinition]:
+) -> tuple[ToolDefinition, ...]:
     routine_tool = ToolDefinition(
         GET_ROUTINE_FOR_DAY,
         "Consulta la rutina guardada de un día de la semana, con sus "
@@ -84,13 +86,145 @@ def build_tools(
             },
         },
     )
-    return routine_tool, catalog_tool
+    return routine_tool, catalog_tool, *_build_write_tools()
+
+
+def _build_write_tools() -> tuple[ToolDefinition, ...]:
+    routine_reference = {
+        "type": "string",
+        "description": (
+            "Rutina: un día de la semana, hoy o el nombre de la rutina."
+        ),
+    }
+    day = {
+        "type": "string",
+        "enum": [TODAY, *WEEKDAYS],
+        "description": "Día de la semana, u hoy.",
+    }
+    name = {"type": "string", "maxLength": 100}
+    sets = {"type": "integer", "minimum": 1, "description": "Series."}
+    reps = {"type": "integer", "minimum": 1, "description": "Repeticiones."}
+    weight = {
+        "type": ["number", "null"],
+        "minimum": 0,
+        "description": "Peso en kg, o null si no lleva peso.",
+    }
+    exercise_values = {
+        "name": {**name, "description": "Nombre del ejercicio."},
+        "sets": sets,
+        "reps": reps,
+        "weight_kg": weight,
+    }
+    exercise_reference = {
+        "type": "string",
+        "description": "Nombre de un ejercicio de esa rutina.",
+    }
+    confirmation_note = (
+        " Primero se propone al usuario y no se guarda hasta que confirme; "
+        "tras la confirmación, vuelve a llamar con los mismos argumentos."
+    )
+    return (
+        ToolDefinition(
+            SAVE_ROUTINE,
+            "Guarda una rutina con sus ejercicios en un día de la semana."
+            + confirmation_note,
+            {
+                "type": "object",
+                "properties": {
+                    "day": day,
+                    "name": {**name, "description": "Nombre de la rutina."},
+                    "exercises": {
+                        "type": "array",
+                        "minItems": 1,
+                        "maxItems": 20,
+                        "items": {
+                            "type": "object",
+                            "properties": exercise_values,
+                            "required": ["name", "sets", "reps"],
+                        },
+                    },
+                    "replace": {
+                        "type": "boolean",
+                        "description": (
+                            "Solo si el usuario eligió reemplazar la rutina "
+                            "que ya ocupa ese día."
+                        ),
+                    },
+                },
+                "required": ["day", "name", "exercises"],
+            },
+        ),
+        ToolDefinition(
+            EDIT_ROUTINE,
+            "Cambia el nombre y el día de una rutina guardada." + confirmation_note,
+            {
+                "type": "object",
+                "properties": {
+                    "routine": routine_reference,
+                    "name": {**name, "description": "Nombre nuevo."},
+                    "day": {**day, "description": "Día nuevo, u hoy."},
+                },
+                "required": ["routine", "name", "day"],
+            },
+        ),
+        ToolDefinition(
+            DELETE_ROUTINE,
+            "Elimina una rutina guardada con sus ejercicios." + confirmation_note,
+            {
+                "type": "object",
+                "properties": {"routine": routine_reference},
+                "required": ["routine"],
+            },
+        ),
+        ToolDefinition(
+            SAVE_EXERCISE,
+            "Guarda un ejercicio al final de una rutina guardada."
+            + confirmation_note,
+            {
+                "type": "object",
+                "properties": {"routine": routine_reference, **exercise_values},
+                "required": ["routine", "name", "sets", "reps"],
+            },
+        ),
+        ToolDefinition(
+            EDIT_EXERCISE,
+            "Cambia un ejercicio de una rutina guardada; da los valores "
+            "nuevos completos." + confirmation_note,
+            {
+                "type": "object",
+                "properties": {
+                    "routine": routine_reference,
+                    "exercise": exercise_reference,
+                    **exercise_values,
+                },
+                "required": ["routine", "exercise", "name", "sets", "reps"],
+            },
+        ),
+        ToolDefinition(
+            DELETE_EXERCISE,
+            "Elimina un ejercicio de una rutina guardada." + confirmation_note,
+            {
+                "type": "object",
+                "properties": {
+                    "routine": routine_reference,
+                    "exercise": exercise_reference,
+                },
+                "required": ["routine", "exercise"],
+            },
+        ),
+    )
 
 
 def call_tool(
-    reader: TrainingReader, call: ToolCall, today: date
+    reader: TrainingReader,
+    writer: TrainingWriter,
+    call: ToolCall,
+    today: date,
+    confirmation: str | None,
 ) -> ToolResult:
     # Los errores no repiten los valores recibidos: pueden revelar datos de salud.
+    if call.name in WRITE_TOOLS:
+        return handle_change(reader, writer, call, today, confirmation)
     if call.name not in (GET_ROUTINE_FOR_DAY, GET_CATALOG_EXERCISES):
         return _error_result("Función desconocida")
     if not isinstance(call.arguments, Mapping):

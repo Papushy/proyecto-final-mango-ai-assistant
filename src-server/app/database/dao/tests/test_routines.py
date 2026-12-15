@@ -13,6 +13,7 @@ from app.database.dao.routines import (
     get_routine_by_id,
     get_routine_by_name,
     get_routine_by_weekday,
+    get_routines,
     update_routine,
 )
 from app.database.data_model.routine import Routine
@@ -206,3 +207,13 @@ def test_queries_ignore_connection_row_factory(connection, row_factory):
     assert updated == Routine(id=created.id, weekday="lunes", name="Torso")
     assert get_routine_by_id(connection, created.id) == updated
     assert connection.row_factory is row_factory
+
+
+def test_get_routines(connection):
+    assert get_routines(connection) == []
+    first = create_routine(connection, weekday="martes", name="Torso")
+    second = create_routine(connection, weekday="lunes", name="Pierna")
+
+    assert get_routines(connection) == [first, second]
+    delete_routine(connection, first.id)
+    assert get_routines(connection) == [second]

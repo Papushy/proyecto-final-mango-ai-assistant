@@ -64,6 +64,22 @@ class FakeReader:
     def get_catalog_filters(self):
         return FILTERS
 
+    def get_routines(self):
+        return list(self.routines.values())
+
+
+class FakeWriter:
+    """Escritor en memoria que anota cada llamada."""
+
+    def __init__(self):
+        self.calls = []
+
+    def __getattr__(self, name):
+        def record(*args, **kwargs):
+            self.calls.append((name, args, kwargs))
+
+        return record
+
 
 def summary(index):
     return CatalogExerciseSummary(
@@ -83,7 +99,7 @@ def routine(weekday):
 
 
 def run(reader, name, arguments, today=MONDAY):
-    result = call_tool(reader, ToolCall(name, arguments), today)
+    result = call_tool(reader, FakeWriter(), ToolCall(name, arguments), today, None)
     return json.loads(result.content), result.avoids_joints
 
 
@@ -199,7 +215,9 @@ def test_catalog_result_is_capped_with_total(total):
 def test_invalid_calls_return_error_without_values(name, arguments):
     reader = FakeReader()
 
-    result = call_tool(reader, ToolCall(name, arguments), MONDAY)
+    result = call_tool(
+        reader, FakeWriter(), ToolCall(name, arguments), MONDAY, None
+    )
 
     payload = json.loads(result.content)
     assert set(payload) == {"error"}
@@ -257,7 +275,7 @@ def test_extra_key_in_routine_call_is_ignored():
 
 
 def test_tool_definitions_carry_the_vocabulary():
-    routine_tool, catalog_tool = build_tools(FILTERS)
+    routine_tool, catalog_tool, *write_tools = build_tools(FILTERS)
 
     assert routine_tool.name == GET_ROUTINE_FOR_DAY
     assert routine_tool.parameters["required"] == ["day"]
@@ -275,6 +293,61 @@ def test_tool_definitions_carry_the_vocabulary():
     assert properties["excluded_joints"]["items"]["enum"] == list(
         FILTERS.joints
     )
+
+
+def test_write_tool_definitions_have_the_documented_arguments():
+    tools = {tool.name: tool for tool in build_tools(FILTERS)}
+
+    assert list(tools) == [
+        GET_ROUTINE_FOR_DAY,
+        GET_CATALOG_EXERCISES,
+        "save_routine",
+        "edit_routine",
+        "delete_routine",
+        "save_exercise",
+        "edit_exercise",
+        "delete_exercise",
+    ]
+    expected = {
+        "save_routine": {"day", "name", "exercises", "replace"},
+        "edit_routine": {"routine", "name", "day"},
+        "delete_routine": {"routine"},
+        "save_exercise": {"routine", "name", "sets", "reps", "weight_kg"},
+        "edit_exercise": {
+            "routine",
+            "exercise",
+            "position",
+            "name",
+            "sets",
+            "reps",
+            "weight_kg",
+        },
+        "delete_exercise": {"routine", "exercise", "position"},
+    }
+    for name, properties in expected.items():
+        parameters = tools[name].parameters
+        assert set(parameters["properties"]) == properties
+        assert tools[name].description.strip()
+        assert set(parameters["required"]) <= properties
+    items = tools["save_routine"].parameters["properties"]["exercises"]["items"]
+    assert set(items["properties"]) == {"name", "sets", "reps", "weight_kg"}
+
+
+def test_write_calls_are_dispatched_to_the_change_use_case():
+    writer = FakeWriter()
+    call = ToolCall("delete_routine", {"routine": "lunes"})
+
+    result = call_tool(
+        FakeReader(routines={"lunes": routine("lunes")}),
+        writer,
+        call,
+        MONDAY,
+        None,
+    )
+
+    assert result.proposed_change
+    assert result.applied_change is None
+    assert writer.calls == []
 
 
 def test_services_do_not_import_infrastructure():

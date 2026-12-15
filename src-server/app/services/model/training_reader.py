@@ -16,6 +16,8 @@ class TrainingReader(Protocol):
 
     def get_routine_for_weekday(self, weekday: str) -> RoutineDetail | None: ...
 
+    def get_routines(self) -> list[RoutineDetail]: ...
+
     def get_catalog_exercises(
         self,
         *,

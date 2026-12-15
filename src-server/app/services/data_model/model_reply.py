@@ -21,4 +21,6 @@ class ModelReply:
 @dataclass(frozen=True)
 class ToolResult:
     content: str
-    avoids_joints: bool
+    avoids_joints: bool = False
+    proposed_change: str | None = None
+    applied_change: str | None = None

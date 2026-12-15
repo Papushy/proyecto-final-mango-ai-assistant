@@ -1,3 +1,4 @@
+import logging
 import os
 from collections.abc import AsyncIterator, Callable, Mapping
 from contextlib import asynccontextmanager
@@ -10,6 +11,7 @@ from fastapi.exceptions import RequestValidationError
 
 from app.api.chat import router, validation_error_handler
 from app.database.model.sqlite_training_reader import SqliteTrainingReader
+from app.database.model.sqlite_training_writer import SqliteTrainingWriter
 from app.database.sqlite.initialize import DATABASE_PATH, initialize_database
 from app.llm.model.ollama_chat import OllamaChatModel
 from app.services.model.chat_model import ChatModel
@@ -27,6 +29,19 @@ def model_from_environment(environ: Mapping[str, str]) -> str:
             f"{MODEL_VARIABLE}={model}: no se admiten modelos de nube"
         )
     return model
+
+
+def _configure_logging() -> None:
+    # Solo el logger "app": basicConfig activaría también el INFO de httpx y de
+    # otras librerías. Un handler ya puesto se respeta.
+    logger = logging.getLogger("app")
+    logger.setLevel(logging.INFO)
+    if not logger.handlers:
+        handler = logging.StreamHandler()
+        handler.setFormatter(
+            logging.Formatter("%(levelname)s:     %(name)s - %(message)s")
+        )
+        logger.addHandler(handler)
 
 
 def create_app(
@@ -47,9 +62,11 @@ def create_app(
         initialize_database(database_path)
         yield
 
+    _configure_logging()
     app = FastAPI(lifespan=lifespan)
     app.state.chat_model = chat_model
     app.state.training_reader = SqliteTrainingReader(database_path)
+    app.state.training_writer = SqliteTrainingWriter(database_path)
     app.state.today = today
     app.include_router(router)
     app.add_exception_handler(RequestValidationError, validation_error_handler)

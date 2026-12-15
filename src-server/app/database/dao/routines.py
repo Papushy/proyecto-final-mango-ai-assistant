@@ -19,6 +19,7 @@ _DELETE_ROUTINE = _read(_QUERY_DIR, "delete_routine.sql")
 _DELETE_EXERCISES_BY_ROUTINE_ID = _read(
     _EXERCISES_QUERY_DIR, "delete_exercises_by_routine_id.sql"
 )
+_SELECT_ROUTINES = _read(_QUERY_DIR, "select_routines.sql")
 _SELECT_ROUTINE_BY_ID = _read(_QUERY_DIR, "select_routine_by_id.sql")
 _SELECT_ROUTINES_BY_NAME = _read(_QUERY_DIR, "select_routines_by_name.sql")
 _SELECT_ROUTINE_BY_WEEKDAY = _read(_QUERY_DIR, "select_routine_by_weekday.sql")
@@ -73,3 +74,8 @@ def get_routine_by_weekday(
 ) -> Routine | None:
     row = _query(connection, _SELECT_ROUTINE_BY_WEEKDAY, (weekday,)).fetchone()
     return None if row is None else _to_routine(row)
+
+
+def get_routines(connection: sqlite3.Connection) -> list[Routine]:
+    rows = _query(connection, _SELECT_ROUTINES, ()).fetchall()
+    return [_to_routine(row) for row in rows]

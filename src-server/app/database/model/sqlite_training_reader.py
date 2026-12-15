@@ -5,6 +5,7 @@ from pathlib import Path
 
 from app.database.dao import exercise_catalog, exercises, routines
 from app.services.data_model.training import (
+    WEEKDAYS,
     CatalogExerciseSummary,
     CatalogFilters,
     RoutineDetail,
@@ -31,6 +32,29 @@ class SqliteTrainingReader(TrainingReader):
                 for row in rows
             ),
         )
+
+    def get_routines(self) -> list[RoutineDetail]:
+        with self._connect() as connection:
+            rows = routines.get_routines(connection)
+            details = [
+                RoutineDetail(
+                    weekday=routine.weekday,
+                    name=routine.name,
+                    exercises=tuple(
+                        RoutineExercise(
+                            exercise.name,
+                            exercise.sets,
+                            exercise.reps,
+                            exercise.weight_kg,
+                        )
+                        for exercise in exercises.get_exercises_by_routine_id(
+                            connection, routine.id
+                        )
+                    ),
+                )
+                for routine in rows
+            ]
+        return sorted(details, key=lambda detail: WEEKDAYS.index(detail.weekday))
 
     def get_catalog_exercises(
         self,

@@ -1,0 +1,165 @@
+import { normalizeBaseUrl } from "../lib/serverConfig";
+
+export type ChatRole = "user" | "assistant";
+
+export type ChatMessage = {
+  role: ChatRole;
+  content: string;
+};
+
+export type ChatReply = ChatMessage;
+
+export const CONVERSATION_LIMIT_CODE = "conversation_limit";
+
+export type ChatRequestError = {
+  userMessage: string;
+  code?: string;
+  status?: number;
+};
+
+type ChatResponseBody = {
+  message?: {
+    role?: string;
+    content?: string;
+  };
+};
+
+function detailFromBody(body: unknown): string | undefined {
+  if (!body || typeof body !== "object") {
+    return undefined;
+  }
+  const detail = (body as { detail?: unknown }).detail;
+  if (typeof detail === "string" && detail.trim()) {
+    return detail;
+  }
+  if (Array.isArray(detail) && detail.length > 0) {
+    const first = detail[0];
+    if (first && typeof first === "object" && "msg" in first) {
+      const msg = (first as { msg?: unknown }).msg;
+      if (typeof msg === "string") {
+        return msg;
+      }
+    }
+  }
+  return undefined;
+}
+
+function codeFromBody(body: unknown): string | undefined {
+  if (!body || typeof body !== "object") {
+    return undefined;
+  }
+  const code = (body as { code?: unknown }).code;
+  return typeof code === "string" ? code : undefined;
+}
+
+export function userMessageFromChatHttpStatus(
+  status: number,
+  body: unknown,
+): ChatRequestError {
+  const detail = detailFromBody(body);
+  const code = codeFromBody(body);
+
+  if (status === 503) {
+    return {
+      status,
+      code,
+      userMessage:
+        detail ??
+        "El servidor o el modelo no están disponibles. Comprueba Ollama y el backend Mango.",
+    };
+  }
+
+  if (status === 422 && code === CONVERSATION_LIMIT_CODE) {
+    return {
+      status,
+      code,
+      userMessage:
+        detail ??
+        "La conversación llegó al límite de mensajes. Empieza una conversación nueva.",
+    };
+  }
+
+  if (status === 422) {
+    return {
+      status,
+      code,
+      userMessage: detail ?? "No se pudo enviar el mensaje. Revisa el texto e inténtalo de nuevo.",
+    };
+  }
+
+  if (status >= 500) {
+    return {
+      status,
+      code,
+      userMessage: "Error en el servidor. Inténtalo de nuevo más tarde.",
+    };
+  }
+
+  return {
+    status,
+    code,
+    userMessage: detail ?? "No se pudo completar la petición de chat.",
+  };
+}
+
+export function chatEndpoint(baseUrl: string): string {
+  return `${normalizeBaseUrl(baseUrl)}/chat`;
+}
+
+export async function sendChatMessage(
+  baseUrl: string,
+  messages: ChatMessage[],
+  fetchImpl: typeof fetch = fetch,
+  timeoutMs = 120_000,
+): Promise<ChatReply> {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const response = await fetchImpl(chatEndpoint(baseUrl), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ messages }),
+      signal: controller.signal,
+    });
+
+    let body: unknown = null;
+    const text = await response.text();
+    if (text) {
+      try {
+        body = JSON.parse(text) as unknown;
+      } catch {
+        body = null;
+      }
+    }
+
+    if (!response.ok) {
+      const error = userMessageFromChatHttpStatus(response.status, body);
+      throw error;
+    }
+
+    const parsed = body as ChatResponseBody;
+    const content = parsed?.message?.content;
+    if (typeof content !== "string" || !content.trim()) {
+      throw {
+        userMessage: "El servidor respondió sin contenido de asistente.",
+      } satisfies ChatRequestError;
+    }
+
+    return { role: "assistant", content };
+  } catch (error) {
+    if (error && typeof error === "object" && "userMessage" in error) {
+      throw error;
+    }
+    if (error instanceof DOMException && error.name === "AbortError") {
+      throw {
+        userMessage: "La petición tardó demasiado. Inténtalo de nuevo.",
+      } satisfies ChatRequestError;
+    }
+    throw {
+      userMessage:
+        "No se pudo conectar con el servidor. Comprueba la URL y que el backend esté en marcha.",
+    } satisfies ChatRequestError;
+  } finally {
+    clearTimeout(timeout);
+  }
+}

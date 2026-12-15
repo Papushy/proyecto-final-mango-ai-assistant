@@ -1,0 +1,16 @@
+export const CHAT_CONSENT_TEXT_VERSION = "2026-12-15-chat-health-v1";
+
+export const MEDICAL_DISCLAIMER =
+  "Los consejos del asistente son orientativos y no sustituyen el criterio de un profesional sanitario. Ante dolor, lesión o duda sobre tu salud, consulta con un profesional antes de entrenar.";
+
+export const AI_SYSTEM_LABEL =
+  "Estás interactuando con un sistema de inteligencia artificial (Reglamento UE 2024/1689, art. 50.1).";
+
+export const DATA_SUBJECT_SUMMARY =
+  "Responsable del tratamiento: tú mismo en tu instalación local. Finalidad de la conversación: responder a tus mensajes sobre entrenamiento. Puedes retirar el consentimiento en esta pantalla y ejercer tus derechos según la información completa.";
+
+export const DEFAULT_DPIA_DOCUMENT_URL =
+  "https://github.com/Papushy/proyecto-final-mango-ai-assistant/blob/staging/docs/dpia.md";
+
+export const CONSENT_CHECKBOX_LABEL =
+  "Consiento el tratamiento de los datos de salud que pueda incluir esta conversación, solo para que el asistente me responda en este dispositivo.";

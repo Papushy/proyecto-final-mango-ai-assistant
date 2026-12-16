@@ -7,7 +7,8 @@ FlowIntent = Literal["recommend", "modify", "delete", "adapt"]
 # el mensaje es la pregunta. En los tres no se puede escribir.
 # "text": el flujo sigue por escrito.
 # "review": se pregunta por un cambio de rutina con Sí o No.
-FlowStep = Literal["confirm", "form", "text", "popup", "review"]
+# "offer": se enseña la rutina ajustada y se pregunta si queda fija.
+FlowStep = Literal["confirm", "form", "text", "popup", "review", "offer"]
 
 
 @dataclass(frozen=True)

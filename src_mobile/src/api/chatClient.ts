@@ -14,8 +14,9 @@ export type ChatFlow = {
   /**
    * "confirm": botones. "form": formulario. "popup": sí o no. "text": escrito.
    * "review": Sí o No al primer cambio de `changes`.
+   * "offer": Sí o No a dejar fijo el ajuste.
    */
-  step: "confirm" | "form" | "text" | "popup" | "review";
+  step: "confirm" | "form" | "text" | "popup" | "review" | "offer";
   day?: string;
   days?: string[];
   changes?: RoutineChange[];
@@ -207,7 +208,7 @@ export async function sendChatMessage(
   return { role: "assistant", content: reply.content, flow: reply.flow };
 }
 
-/** Responde Sí o No al primer cambio pendiente del flujo. */
+/** Responde Sí o No a la pregunta abierta sobre los cambios del flujo. */
 export async function sendChangeDecision(
   baseUrl: string,
   flow: ChatFlow,
@@ -215,10 +216,10 @@ export async function sendChangeDecision(
   fetchImpl: typeof fetch = fetch,
   timeoutMs = 30_000,
 ): Promise<ChatReply> {
-  const { intent, day, changes } = flow;
+  const { intent, step, day, changes } = flow;
   const reply = await postChat(
     `${chatEndpoint(baseUrl)}/changes`,
-    { intent, day, accept, changes },
+    { intent, step, day, accept, changes },
     fetchImpl,
     timeoutMs,
   );

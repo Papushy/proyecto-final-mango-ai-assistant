@@ -19,6 +19,7 @@ export function ChatFlowPanel({
   onExit,
 }: ChatFlowPanelProps) {
   const [day, setDay] = useState("");
+  const asksYesNo = flow.step === "review" || flow.step === "offer";
   return (
     <section className="chat-flow" aria-label={FLOW_TITLES[flow.intent]}>
       <p className="chat-flow__title">
@@ -53,7 +54,7 @@ export function ChatFlowPanel({
             Continuar
           </button>
         ) : null}
-        {flow.step === "review" ? (
+        {asksYesNo ? (
           <>
             <button
               type="button"
@@ -76,7 +77,7 @@ export function ChatFlowPanel({
         <button
           type="button"
           className="button button--ghost"
-          disabled={busy && flow.step === "review"}
+          disabled={busy && asksYesNo}
           onClick={onExit}
         >
           Salir

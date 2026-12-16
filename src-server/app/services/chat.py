@@ -24,6 +24,7 @@ from app.services.model.pending_changes import PendingChanges
 from app.services.model.training_reader import TrainingReader
 from app.services.model.training_writer import TrainingWriter
 from app.services.routine_review import (
+    ADAPT_CHAT_PROMPT,
     REVIEW_INTENTS,
     open_review,
     request_changes,
@@ -176,6 +177,8 @@ def reply_to_chat(
     )
     if flow is not None:
         system_prompt += f" {flow_prompt(flow)}"
+    if reviewing and flow.intent == "adapt":
+        system_prompt += f" {ADAPT_CHAT_PROMPT}"
     if reviewing:
         opened = _open_review(
             training_reader,
@@ -278,7 +281,7 @@ def _open_review(
     joints: Sequence[str],
 ) -> ChatMessage | None:
     writes = [call for call in calls if call.name in WRITE_TOOLS]
-    if not writes:
+    if not writes and not (joints and flow.intent == "adapt"):
         return None
     opened = open_review(training_reader, writes, today, flow, joints)
     if opened is None or not (joints and _just_declared(messages)):

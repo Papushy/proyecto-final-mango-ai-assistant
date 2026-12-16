@@ -62,6 +62,7 @@ describe("sendChangeDecision", () => {
     expect(url).toBe("http://localhost:8000/chat/changes");
     expect(sent).toEqual({
       intent: "modify",
+      step: "review",
       day: "lunes",
       accept: false,
       changes,

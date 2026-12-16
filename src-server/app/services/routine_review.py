@@ -1,7 +1,8 @@
-"""Revisión uno a uno de los cambios pedidos sobre una rutina guardada.
+"""Cambios pedidos sobre una rutina guardada: ajuste temporal y revisión.
 
 El modelo propone los cambios; nada se guarda hasta que el usuario responde a la
-pregunta de cada uno, y el servidor los aplica sin volver a llamar al modelo.
+pregunta de cada uno, y el servidor los aplica sin volver a llamar al modelo. Al
+adaptar, primero se enseña la rutina ajustada y se pregunta si queda fija.
 """
 
 from collections.abc import Sequence
@@ -12,7 +13,11 @@ from app.services.chat_flows import MUSCLE_LABELS
 from app.services.data_model.chat_flow import ChatFlow, RoutineChange
 from app.services.data_model.chat_message import ChatMessage, ToolCall
 from app.services.data_model.model_reply import ToolDefinition
-from app.services.data_model.training import WEEKDAYS, RoutineDetail
+from app.services.data_model.training import (
+    WEEKDAYS,
+    RoutineDetail,
+    RoutineExercise,
+)
 from app.services.model.chat_model import ChatModel
 from app.services.model.training_reader import TrainingReader
 from app.services.model.training_writer import TrainingWriter
@@ -36,7 +41,25 @@ from app.services.routine_changes import (
 # En el orden en que se preguntan: borrar de atrás adelante y añadir después no
 # mueve las posiciones pendientes, y cambiar el día va al final.
 REVIEWED_TOOLS = (EDIT_EXERCISE, DELETE_EXERCISE, SAVE_EXERCISE, EDIT_ROUTINE)
-REVIEW_INTENTS = ("modify",)
+REVIEW_INTENTS = ("modify", "adapt")
+PERMANENT_QUESTION = (
+    "La rutina guardada no ha cambiado. ¿Quieres modificarla de forma "
+    "permanente?"
+)
+KEPT = "De acuerdo, tu rutina guardada queda como estaba."
+ADAPT_PROMPT = (
+    "Conviertes en llamadas a funciones los ajustes que el usuario pide para "
+    "entrenar hoy con su rutina guardada. Haz una llamada por cada ejercicio "
+    "que cambie, todas en la misma respuesta. Sin un ejercicio es "
+    "delete_exercise; si pide una versión más suave, edit_exercise con menos "
+    "series o repeticiones. Usa los nombres de la rutina. No preguntes ni "
+    "pidas confirmación. Si no ha dicho qué ajustar, responde solo: no"
+)
+# Lo que se le añade al chat cuando no hubo ningún ajuste que preparar.
+ADAPT_CHAT_PROMPT = (
+    "Si no ha dicho qué ajustar, pregúntalo. No escribas tú la rutina "
+    "ajustada ni digas que se ha guardado."
+)
 MAX_CHANGES = 10
 QUESTION = "¿Quieres hacer el cambio?"
 DISCARDED = "Cambio descartado."
@@ -70,6 +93,7 @@ def request_changes(
     tools: Sequence[ToolDefinition],
 ) -> tuple[ToolCall, ...]:
     """Los cambios que pide el usuario, como llamadas de escritura."""
+    adapting = flow.intent == "adapt"
     routine = reader.get_routine_for_weekday(flow.day) if flow.day else None
     if routine is None:
         return ()
@@ -78,7 +102,7 @@ def request_changes(
         for position, exercise in enumerate(routine.exercises, start=1)
     )
     prompt = (
-        f"{EXTRACT_PROMPT}\nRutina guardada del {day_label(routine.weekday)}, "
+        f"{ADAPT_PROMPT if adapting else EXTRACT_PROMPT}\nRutina guardada del {day_label(routine.weekday)}, "
         f"«{routine.name}»:{exercises}"
     )
     try:
@@ -87,13 +111,13 @@ def request_changes(
             tuple(
                 replace(tool, description=TOOL_DESCRIPTIONS[tool.name])
                 for tool in tools
-                if tool.name in REVIEWED_TOOLS
+                if tool.name in _tools_for(flow)
             ),
         )
     except RuntimeError:
         # Sin respuesta válida el mensaje sigue por el chat normal.
         return ()
-    return tuple(c for c in reply.tool_calls if c.name in REVIEWED_TOOLS)
+    return tuple(c for c in reply.tool_calls if c.name in _tools_for(flow))
 
 
 def open_review(
@@ -103,13 +127,19 @@ def open_review(
     flow: ChatFlow,
     avoided_joints: Sequence[str] = (),
 ) -> ChatMessage | None:
-    """La primera pregunta, o None si ningún cambio se puede preparar."""
+    """La primera pregunta, o None si ningún cambio se puede preparar.
+
+    Al adaptar, la pregunta es si la versión ajustada queda fija.
+    """
+    if flow.intent == "adapt" and avoided_joints:
+        # Lo que carga lo que se quiere evitar sale también de la versión de hoy.
+        calls = (*calls, *_unsafe_removals(reader, flow, avoided_joints))
     routines = reader.get_routines()
     changes: list[ToolCall] = []
     targets: set[tuple[str, int]] = set()
     skipped = False
     for call in calls:
-        if call.name not in REVIEWED_TOOLS:
+        if call.name not in _tools_for(flow):
             skipped = True
             continue
         try:
@@ -134,6 +164,8 @@ def open_review(
         RoutineChange(c.name, c.arguments) for c in changes[:MAX_CHANGES]
     )
     skipped = skipped or len(changes) > MAX_CHANGES
+    if flow.intent == "adapt":
+        return _offer(routines, flow, pending, skipped)
     return _ask(reader, today, flow, pending, [SKIPPED] if skipped else [])
 
 
@@ -144,13 +176,107 @@ def decide_change(
     flow: ChatFlow,
     accept: bool,
 ) -> ChatMessage:
-    """Aplica o descarta el primer cambio y pregunta por el siguiente."""
+    """Aplica o descarta el primer cambio y pregunta por el siguiente.
+
+    En "offer" no aplica nada: empieza la revisión o deja la rutina como estaba.
+    """
+    if flow.step == "offer":
+        if not accept:
+            return ChatMessage("assistant", KEPT)
+        return _ask(reader, today, flow, flow.changes, [])
     change, *rest = flow.changes
     if accept:
         outcome = _apply(reader, writer, today, change)
     else:
         outcome = DISCARDED
     return _ask(reader, today, flow, tuple(rest), [outcome])
+
+
+def _tools_for(flow: ChatFlow) -> tuple[str, ...]:
+    # Un ajuste para hoy no cambia el nombre ni el día de la rutina.
+    if flow.intent == "adapt":
+        return tuple(t for t in REVIEWED_TOOLS if t != EDIT_ROUTINE)
+    return REVIEWED_TOOLS
+
+
+def _offer(
+    routines: Sequence[RoutineDetail],
+    flow: ChatFlow,
+    changes: tuple[RoutineChange, ...],
+    skipped: bool,
+) -> ChatMessage:
+    weekday = changes[0].arguments["routine"]
+    routine = next(r for r in routines if r.weekday == weekday)
+    exercises = "".join(
+        f"\n- {describe_exercise(e)}" for e in _adjusted(routine, changes)
+    )
+    lines = [SKIPPED] if skipped else []
+    lines.append(
+        f"Tu rutina «{routine.name}» del {day_label(weekday)}, ajustada para "
+        f"hoy:{exercises or ' sin ejercicios'}"
+    )
+    lines.append(PERMANENT_QUESTION)
+    return ChatMessage(
+        "assistant",
+        "\n\n".join(lines),
+        flow=ChatFlow(flow.intent, "offer", weekday, changes=changes),
+    )
+
+
+def _adjusted(
+    routine: RoutineDetail, changes: Sequence[RoutineChange]
+) -> list[RoutineExercise]:
+    # El orden de `changes` (editar, borrar de atrás adelante y añadir) permite
+    # aplicarlos seguidos por posición.
+    exercises = list(routine.exercises)
+    for change in changes:
+        arguments = change.arguments
+        if change.tool == DELETE_EXERCISE:
+            del exercises[arguments["position"] - 1]
+            continue
+        exercise = RoutineExercise(
+            arguments["name"].strip(),
+            arguments["sets"],
+            arguments["reps"],
+            arguments.get("weight_kg"),
+        )
+        if change.tool == SAVE_EXERCISE:
+            exercises.append(exercise)
+        else:
+            exercises[arguments["position"] - 1] = exercise
+    return exercises
+
+
+def _unsafe_removals(
+    reader: TrainingReader, flow: ChatFlow, avoided_joints: Sequence[str]
+) -> list[ToolCall]:
+    routine = reader.get_routine_for_weekday(flow.day) if flow.day else None
+    if routine is None:
+        return []
+    catalog, allowed = (
+        {
+            normalize_text(e.name)
+            for e in reader.get_catalog_exercises(
+                muscle_group=None,
+                equipment=None,
+                level=None,
+                excluded_joints=joints,
+            )
+        }
+        for joints in ((), avoided_joints)
+    )
+    return [
+        ToolCall(
+            DELETE_EXERCISE,
+            {
+                "routine": routine.weekday,
+                "exercise": exercise.name,
+                "position": position,
+            },
+        )
+        for position, exercise in enumerate(routine.exercises, start=1)
+        if normalize_text(exercise.name) in catalog - allowed
+    ]
 
 
 def _apply(

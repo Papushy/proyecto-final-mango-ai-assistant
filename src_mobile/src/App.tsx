@@ -41,7 +41,10 @@ function App() {
           <p className="app-shell__title">Mango AI Assistant</p>
         </div>
         <div className="app-shell__panel" hidden={tab !== "conversation"}>
-          <ConversationPage serverBaseUrl={serverBaseUrl ?? undefined} />
+          <ConversationPage
+            serverBaseUrl={serverBaseUrl ?? undefined}
+            onRoutineSaved={() => setServerConfigVersion((version) => version + 1)}
+          />
         </div>
         <div className="app-shell__panel" hidden={tab !== "routines"}>
           <RoutinesPage serverConfigVersion={serverConfigVersion} />

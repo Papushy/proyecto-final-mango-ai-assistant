@@ -7,6 +7,7 @@ type ChatFlowPanelProps = {
   flow: ChatFlow;
   busy: boolean;
   onContinue: (day: string) => void;
+  onDecide: (accept: boolean) => void;
   onExit: () => void;
 };
 
@@ -14,6 +15,7 @@ export function ChatFlowPanel({
   flow,
   busy,
   onContinue,
+  onDecide,
   onExit,
 }: ChatFlowPanelProps) {
   const [day, setDay] = useState("");
@@ -51,7 +53,32 @@ export function ChatFlowPanel({
             Continuar
           </button>
         ) : null}
-        <button type="button" className="button button--ghost" onClick={onExit}>
+        {flow.step === "review" ? (
+          <>
+            <button
+              type="button"
+              className="button button--primary"
+              disabled={busy}
+              onClick={() => onDecide(true)}
+            >
+              Sí
+            </button>
+            <button
+              type="button"
+              className="button button--ghost"
+              disabled={busy}
+              onClick={() => onDecide(false)}
+            >
+              No
+            </button>
+          </>
+        ) : null}
+        <button
+          type="button"
+          className="button button--ghost"
+          disabled={busy && flow.step === "review"}
+          onClick={onExit}
+        >
           Salir
         </button>
       </div>

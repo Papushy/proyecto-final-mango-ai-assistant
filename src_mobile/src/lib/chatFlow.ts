@@ -13,11 +13,7 @@ export const FLOW_EXIT_MESSAGE =
 
 /** Con el flujo en botones o en formulario no se puede escribir. */
 export function isInputLocked(flow: ChatFlow | null): boolean {
-  return (
-    flow?.step === "confirm" ||
-    flow?.step === "form" ||
-    flow?.step === "popup"
-  );
+  return flow != null && flow.step !== "text";
 }
 
 export function canContinueFlow(flow: ChatFlow, chosenDay: string): boolean {

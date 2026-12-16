@@ -2,6 +2,7 @@ import { FormEvent, useCallback, useEffect, useState } from "react";
 import { ApiError, formatApiError } from "../api/apiError";
 import {
   isConversationLimitError,
+  sendChangeDecision,
   requestRecommendation,
   sendChatMessage,
   type ChatFlow,
@@ -254,6 +255,32 @@ export function ConversationPage({
     }
   }
 
+  async function handleDecision(accept: boolean) {
+    if (!flow) {
+      return;
+    }
+    setError(null);
+    setSendBusy(true);
+    try {
+      const reply = await sendChangeDecision(
+        await getServerBaseUrl(),
+        flow,
+        accept,
+      );
+      setMessages((current) => [
+        ...current,
+        { role: "user", content: accept ? "Sí" : "No" },
+        { role: reply.role, content: reply.content },
+      ]);
+      setFlow(reply.flow ?? null);
+    } catch (caught) {
+      const chatError = caught as ChatRequestError;
+      setError(chatError.userMessage ?? "No se pudo responder.");
+    } finally {
+      setSendBusy(false);
+    }
+  }
+
   async function handleSend(event: FormEvent) {
     event.preventDefault();
     setError(null);
@@ -416,6 +443,7 @@ export function ConversationPage({
           flow={flow}
           busy={sendBusy || !consentActive || conversationLimitHit}
           onContinue={(day) => void handleContinueFlow(day)}
+          onDecide={(accept) => void handleDecision(accept)}
           onExit={handleExitFlow}
         />
       ) : null}

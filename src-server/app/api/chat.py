@@ -18,6 +18,9 @@ from app.api.dependencies import (
     get_usage_store,
 )
 from app.api.model.chat import (
+    ChangeItem,
+    ChangeRequest,
+    ChangeResponse,
     ChatRequest,
     ChatResponse,
     FlowOut,
@@ -28,7 +31,8 @@ from app.api.model.chat import (
 )
 from app.api.model.routines import RoutineExerciseOut, RoutineOut
 from app.services.chat import reply_to_chat
-from app.services.data_model.chat_flow import ChatFlow
+from app.services.routine_review import decide_change
+from app.services.data_model.chat_flow import ChatFlow, RoutineChange
 from app.services.data_model.chat_message import ChatMessage
 from app.services.data_model.recommendation import RecommendationCriteria
 from app.services.model.chat_model import ChatModel
@@ -98,14 +102,7 @@ def chat(
     return ChatResponse(
         message=MessageOut(role=reply.role, content=reply.content),
         chat_id=chat_id,
-        flow=None
-        if reply.flow is None
-        else FlowOut(
-            intent=reply.flow.intent,
-            step=reply.flow.step,
-            day=reply.flow.day,
-            days=list(reply.flow.days),
-        ),
+        flow=_flow_out(reply.flow),
     )
 
 
@@ -151,6 +148,51 @@ def recommendation(
                 for e in routine.exercises
             ],
         ),
+    )
+
+
+@router.post(
+    "/chat/changes",
+    response_model=ChangeResponse,
+    response_model_exclude_none=True,
+)
+def chat_change(
+    body: ChangeRequest,
+    training_reader: TrainingReader = Depends(get_training_reader),
+    training_writer: TrainingWriter = Depends(get_training_writer),
+    today: date = Depends(get_today),
+):
+    flow = ChatFlow(
+        body.intent,
+        "review",
+        body.day,
+        changes=tuple(
+            RoutineChange(change.tool, change.arguments)
+            for change in body.changes
+        ),
+    )
+    reply = decide_change(
+        training_reader, training_writer, today, flow, body.accept
+    )
+    return ChangeResponse(
+        message=MessageOut(role=reply.role, content=reply.content),
+        flow=_flow_out(reply.flow),
+    )
+
+
+def _flow_out(flow: ChatFlow | None) -> FlowOut | None:
+    if flow is None:
+        return None
+    changes = [
+        ChangeItem(tool=change.tool, arguments=dict(change.arguments))
+        for change in flow.changes
+    ]
+    return FlowOut(
+        intent=flow.intent,
+        step=flow.step,
+        day=flow.day,
+        days=list(flow.days),
+        changes=changes or None,
     )
 
 

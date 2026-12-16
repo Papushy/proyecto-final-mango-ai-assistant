@@ -6,6 +6,7 @@ guardan.
 """
 
 from collections.abc import Mapping, Sequence
+from dataclasses import replace
 from typing import Any
 
 from app.services.chat import PROFESSIONAL_NOTICE
@@ -29,12 +30,17 @@ from app.services.routine_changes import (
     describe_routine,
     normalize_text,
 )
+from app.services.weight_guide import suggested_weight
 
 PROPOSE_ROUTINE = "propose_routine"
 NOT_SAVED_PREFIX = "Rutina recomendada (todavía no está guardada):"
 NO_EXERCISES = (
     "No hay ejercicios que cumplan esos datos. Cambia el material, el nivel o "
     "los grupos musculares."
+)
+WEIGHT_NOTE = (
+    "Los pesos son orientativos para tu nivel (con mancuernas, por mancuerna): "
+    "empieza con uno que controles y ajústalo."
 )
 NO_ALTERNATIVE = "No hay más ejercicios distintos con esos datos."
 MIN_EXERCISES = 5
@@ -111,10 +117,16 @@ def recommend_routine(
         max(len(groups), MIN_EXERCISES), len(fresh), MAX_ROUTINE_EXERCISES
     )
     chosen = _ask_model(chat_model, criteria, fresh, target)
-    exercises = _complete(chosen, criteria.objective, groups, fresh, target)
+    exercises = _with_weights(
+        _complete(chosen, criteria.objective, groups, fresh, target),
+        fresh,
+        criteria.level,
+    )
     routine = RoutineDetail(criteria.day, _name(criteria, groups), exercises)
 
     content = f"{NOT_SAVED_PREFIX}\n{describe_routine(routine)}"
+    if any(e.weight_kg is not None for e in exercises):
+        content += f"\n\n{WEIGHT_NOTE}"
     missing = [g for g in criteria.muscle_groups if g not in groups]
     if missing:
         content += (
@@ -134,7 +146,7 @@ def _candidates(
     equipment = {*criteria.equipment, NO_EQUIPMENT}
     levels = _LEVELS[: _LEVELS.index(criteria.level) + 1]
     groups = set(criteria.muscle_groups) - set(criteria.injured_muscles)
-    return [
+    admitted = [
         exercise
         for exercise in training_reader.get_catalog_exercises(
             muscle_group=None,
@@ -146,6 +158,30 @@ def _candidates(
         and exercise.level in levels
         and exercise.primary_muscle_group in groups
     ]
+    # Primero los del material elegido y, dentro de ellos, los del nivel pedido.
+    return sorted(
+        admitted,
+        key=lambda e: (e.equipment == NO_EQUIPMENT, -_LEVELS.index(e.level)),
+    )
+
+
+def _with_weights(
+    exercises: Sequence[RoutineExercise],
+    candidates: Sequence[CatalogExerciseSummary],
+    level: str,
+) -> tuple[RoutineExercise, ...]:
+    by_name = {e.name: e for e in candidates}
+    return tuple(
+        replace(
+            exercise,
+            weight_kg=suggested_weight(
+                by_name[exercise.name].primary_muscle_group,
+                by_name[exercise.name].equipment,
+                level,
+            ),
+        )
+        for exercise in exercises
+    )
 
 
 def _without_previous(

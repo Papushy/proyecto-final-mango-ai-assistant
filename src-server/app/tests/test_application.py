@@ -109,7 +109,7 @@ def test_startup_creates_database_with_catalog(tmp_path):
         version = connection.execute("PRAGMA user_version").fetchone()[0]
     finally:
         connection.close()
-    assert 60 <= count <= 80
+    assert count == 658
     assert version == LATEST_VERSION
 
 

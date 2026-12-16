@@ -38,6 +38,7 @@ from app.services.routine_changes import (
     confirmation_for,
     handle_change,
     is_plain_confirmation,
+    keep_added,
     proposal_text,
     rejected_write_result,
 )
@@ -193,11 +194,15 @@ def reply_to_chat(
     conversation = [ChatMessage("system", system_prompt), *messages]
     first = chat_model.chat(conversation, tools)
     calls = first.tool_calls[:MAX_TOOL_CALLS]
+    if any(call.name in WRITE_TOOLS for call in calls):
+        calls = keep_added(
+            training_reader.get_routines(), calls, messages[-1].content, today
+        )
     results: list[ToolResult] = []
     content = first.content
     if reviewing:
         opened = _open_review(
-            training_reader, first.tool_calls, today, flow, messages, joints
+            training_reader, calls, today, flow, messages, joints
         )
         if opened is not None:
             return opened
@@ -281,6 +286,10 @@ def _open_review(
     joints: Sequence[str],
 ) -> ChatMessage | None:
     writes = [call for call in calls if call.name in WRITE_TOOLS]
+    if writes:
+        writes = keep_added(
+            training_reader.get_routines(), writes, messages[-1].content, today
+        )
     if not writes and not (joints and flow.intent == "adapt"):
         return None
     opened = open_review(training_reader, writes, today, flow, joints)

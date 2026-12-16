@@ -5,12 +5,22 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from app.database.dao import chat_usage
+from app.database.data_model.chat_usage import ChatUsageRow
 from app.services.data_model.token_usage import ChatUsage, TokenUsage, UsageSummary
+from app.services.model.errors import UsageStoreError
 from app.services.model.usage_store import UsageStore
 
 
 def _utc_now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="microseconds")
+
+
+def _to_usage(row: ChatUsageRow) -> ChatUsage:
+    return ChatUsage(
+        row.chat_id,
+        TokenUsage(row.prompt_tokens, row.completion_tokens, row.calls),
+        row.updated_at,
+    )
 
 
 class SqliteUsageStore(UsageStore):
@@ -21,20 +31,36 @@ class SqliteUsageStore(UsageStore):
         self._now = now
 
     def record(self, chat_id: str, usage: TokenUsage) -> None:
-        with self._connection(write=True) as connection:
-            chat_usage.add_chat_usage(connection, chat_id, usage, self._now())
+        try:
+            with self._connection(write=True) as connection:
+                chat_usage.add_chat_usage(
+                    connection,
+                    chat_id,
+                    prompt_tokens=usage.prompt_tokens,
+                    completion_tokens=usage.completion_tokens,
+                    calls=usage.calls,
+                    updated_at=self._now(),
+                )
+        except (sqlite3.Error, OSError) as error:
+            raise UsageStoreError() from error
 
     def get_chat_usage(self, chat_id: str) -> ChatUsage | None:
         with self._connection() as connection:
-            return chat_usage.get_chat_usage_by_id(connection, chat_id)
+            row = chat_usage.get_chat_usage_by_id(connection, chat_id)
+        return None if row is None else _to_usage(row)
 
     def get_chat_usages(self) -> list[ChatUsage]:
         with self._connection() as connection:
-            return chat_usage.get_chat_usages(connection)
+            rows = chat_usage.get_chat_usages(connection)
+        return [_to_usage(row) for row in rows]
 
     def get_summary(self) -> UsageSummary:
         with self._connection() as connection:
-            return chat_usage.get_usage_summary(connection)
+            total = chat_usage.get_usage_summary(connection)
+        return UsageSummary(
+            TokenUsage(total.prompt_tokens, total.completion_tokens, total.calls),
+            total.chat_count,
+        )
 
     @contextmanager
     def _connection(self, *, write: bool = False) -> Iterator[sqlite3.Connection]:

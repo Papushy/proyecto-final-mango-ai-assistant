@@ -2,7 +2,7 @@ import pytest
 
 from app.database.model.sqlite_training_reader import SqliteTrainingReader
 from app.database.sqlite.initialize import initialize_database
-from app.services.chat import PROFESSIONAL_NOTICE
+from app.domain.joint_safety import PROFESSIONAL_NOTICE
 from app.services.data_model.chat_message import ChatMessage, ToolCall
 from app.services.data_model.model_reply import ModelReply
 from app.services.data_model.recommendation import RecommendationCriteria

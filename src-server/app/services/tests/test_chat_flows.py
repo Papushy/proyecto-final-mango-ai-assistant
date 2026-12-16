@@ -5,12 +5,13 @@ import pytest
 from app.database.model.sqlite_training_reader import SqliteTrainingReader
 from app.database.model.sqlite_training_writer import SqliteTrainingWriter
 from app.database.sqlite.initialize import initialize_database
-from app.services.chat import PROFESSIONAL_NOTICE, reply_to_chat
-from app.services.chat_flows import NO_ROUTINE_THAT_DAY, NO_ROUTINES, OPEN_FLOW
+from app.domain.data_model.training import RoutineDetail, RoutineExercise
+from app.domain.joint_safety import PROFESSIONAL_NOTICE
+from app.services.chat import reply_to_chat
+from app.services.chat_flows import NO_ROUTINES, NO_ROUTINE_THAT_DAY, OPEN_FLOW
 from app.services.data_model.chat_flow import ChatFlow
 from app.services.data_model.chat_message import ChatMessage, ToolCall
 from app.services.data_model.model_reply import ModelReply
-from app.services.data_model.training import RoutineDetail, RoutineExercise
 from app.services.model.pending_changes import PendingChanges
 from app.services.routine_changes import PROPOSAL_PREFIX, WRITE_TOOLS
 

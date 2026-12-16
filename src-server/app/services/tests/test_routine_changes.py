@@ -4,8 +4,8 @@ from datetime import date
 
 import pytest
 
+from app.domain.data_model.training import RoutineDetail, RoutineExercise
 from app.services.data_model.chat_message import ChatMessage, ToolCall
-from app.services.data_model.training import RoutineDetail, RoutineExercise
 from app.services.model.errors import (
     ExerciseNotFoundError,
     RoutineDayTakenError,
@@ -13,11 +13,11 @@ from app.services.model.errors import (
 )
 from app.services.routine_changes import (
     CONFIRMATIONS,
-    PROPOSAL_PREFIX,
     DELETE_EXERCISE,
     DELETE_ROUTINE,
     EDIT_EXERCISE,
     EDIT_ROUTINE,
+    PROPOSAL_PREFIX,
     SAVE_EXERCISE,
     SAVE_ROUTINE,
     WRITE_TOOLS,

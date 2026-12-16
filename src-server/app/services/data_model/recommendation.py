@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 
-from app.services.data_model.training import RoutineDetail
+from app.domain.data_model.training import RoutineDetail
 
 
 @dataclass(frozen=True)

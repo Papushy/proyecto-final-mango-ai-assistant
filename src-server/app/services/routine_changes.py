@@ -6,20 +6,29 @@ from collections.abc import Callable, Mapping, Sequence
 from datetime import date
 from typing import Any
 
-from app.services.data_model.chat_message import ChatMessage, ToolCall
-from app.services.data_model.model_reply import ToolResult
-from app.services.data_model.training import (
+from app.domain.data_model.training import (
     WEEKDAYS,
     RoutineDetail,
     RoutineExercise,
 )
+from app.domain.model.training_reader import TrainingReader
+from app.domain.model.training_writer import TrainingWriter
+from app.domain.routine_rules import MAX_NAME_LENGTH, MAX_ROUTINE_EXERCISES
+from app.domain.wording import (
+    TODAY,
+    collapse_spaces,
+    day_label,
+    describe_exercise,
+    describe_routine,
+    normalize_text,
+)
+from app.services.data_model.chat_message import ChatMessage, ToolCall
+from app.services.data_model.model_reply import ToolResult
 from app.services.model.errors import (
     ExerciseNotFoundError,
     RoutineDayTakenError,
     RoutineNotFoundError,
 )
-from app.services.model.training_reader import TrainingReader
-from app.services.model.training_writer import TrainingWriter
 
 PROPOSAL_PREFIX = "Cambio propuesto (todavía no está guardado):"
 PROPOSAL_REQUEST = "Responde sí para confirmarlo o no para cancelarlo."
@@ -29,7 +38,6 @@ STORE_ERRORS = (
     RoutineNotFoundError,
     ExerciseNotFoundError,
 )
-TODAY = "hoy"
 SAVE_ROUTINE = "save_routine"
 EDIT_ROUTINE = "edit_routine"
 DELETE_ROUTINE = "delete_routine"
@@ -63,8 +71,6 @@ CONFIRMATIONS = (
 )
 # Palabras de cortesía que no cambian lo confirmado.
 COURTESIES = ("por favor", "gracias")
-MAX_NAME_LENGTH = 100
-MAX_ROUTINE_EXERCISES = 20
 # Sobre texto ya normalizado.
 _ADDING = re.compile(r"\b(anad|agreg|incluy|inclui|mete)\w*")
 _REPLACING = re.compile(
@@ -77,25 +83,11 @@ _ADDING_VALUES = re.compile(
 _ADDED_SETS, _ADDED_REPS = 3, 10
 _NUMERIC_ARGUMENTS = ("sets", "reps", "weight_kg", "position")
 _NOT_GIVEN = ("", "none", "null")
-_DAY_LABELS = {"miercoles": "miércoles", "sabado": "sábado"}
 _LOGGER = logging.getLogger(__name__)
 
 
 class InvalidChange(Exception):
     """Argumentos que no cumplen la forma; el mensaje no lleva sus valores."""
-
-
-def normalize_text(text: str) -> str:
-    # Minúsculas, sin tildes (la ñ pasa a n), signos como espacios y espacios
-    # colapsados.
-    decomposed = unicodedata.normalize("NFD", text.lower())
-    plain = "".join(c for c in decomposed if not unicodedata.combining(c))
-    return re.sub(r"[\W_]+", " ", plain).strip()
-
-
-def collapse_spaces(text: str) -> str:
-    # Solo se ignoran los espacios y saltos de línea; el resto del texto cuenta.
-    return " ".join(text.split())
 
 
 def confirmation_for(messages: Sequence[ChatMessage]) -> str | None:
@@ -366,35 +358,6 @@ def _check_exercises(
             "catálogo o carga una articulación que el usuario quiere evitar. "
             "Usa solo los ejercicios admitidos"
         )
-
-
-def describe_exercise(exercise: RoutineExercise) -> str:
-    return (
-        f"{exercise.name}: {exercise.sets} series x {exercise.reps} "
-        f"repeticiones, {_describe_weight(exercise.weight_kg)}"
-    )
-
-
-def describe_routine(routine: RoutineDetail) -> str:
-    exercises = "".join(f"\n- {describe_exercise(e)}" for e in routine.exercises)
-    return (
-        f"«{routine.name}» del {day_label(routine.weekday)}"
-        f" con estos ejercicios:{exercises}"
-        if exercises
-        else f"«{routine.name}» del {day_label(routine.weekday)} sin ejercicios"
-    )
-
-
-def _describe_weight(weight_kg: float | None) -> str:
-    if weight_kg is None:
-        return "sin peso"
-    if float(weight_kg).is_integer():
-        return f"{int(weight_kg)} kg"
-    return f"{weight_kg} kg"
-
-
-def day_label(weekday: str) -> str:
-    return _DAY_LABELS.get(weekday, weekday)
 
 
 # Cada plan devuelve la descripción y la acción que la aplica con el escritor.

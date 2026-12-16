@@ -1,7 +1,7 @@
 from collections.abc import Sequence
 from typing import Protocol
 
-from app.services.data_model.training import (
+from app.domain.data_model.training import (
     CatalogExerciseSummary,
     CatalogFilters,
     RoutineDetail,

@@ -1,6 +1,10 @@
 from typing import Protocol
 
-from app.services.data_model.token_usage import ChatUsage, TokenUsage, UsageSummary
+from app.services.data_model.token_usage import (
+    ChatUsage,
+    TokenUsage,
+    UsageSummary,
+)
 
 
 class UsageStore(Protocol):

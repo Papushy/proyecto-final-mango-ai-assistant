@@ -1,7 +1,12 @@
 import sqlite3
 from pathlib import Path
 
-from app.services.data_model.token_usage import ChatUsage, TokenUsage, UsageSummary
+from app.database.data_model.chat_usage import (
+    ChatUsageRow,
+    TotalUsageRow,
+    _to_chat_usage_row,
+    _to_total_usage_row,
+)
 
 _QUERY_DIR = (
     Path(__file__).resolve().parent.parent / "sqlite" / "query" / "consumo_chats"
@@ -18,40 +23,31 @@ _SELECT_ALL = _read("select_chat_usages.sql")
 _SELECT_TOTAL = _read("select_total_usage.sql")
 
 
-def _to_chat_usage(row: tuple) -> ChatUsage:
-    chat_id, prompt, completion, calls, updated_at = row
-    return ChatUsage(chat_id, TokenUsage(prompt, completion, calls), updated_at)
-
-
 def add_chat_usage(
     connection: sqlite3.Connection,
     chat_id: str,
-    usage: TokenUsage,
+    *,
+    prompt_tokens: int,
+    completion_tokens: int,
+    calls: int,
     updated_at: str,
 ) -> None:
     connection.execute(
         _UPSERT,
-        (
-            chat_id,
-            usage.prompt_tokens,
-            usage.completion_tokens,
-            usage.calls,
-            updated_at,
-        ),
+        (chat_id, prompt_tokens, completion_tokens, calls, updated_at),
     )
 
 
 def get_chat_usage_by_id(
     connection: sqlite3.Connection, chat_id: str
-) -> ChatUsage | None:
+) -> ChatUsageRow | None:
     row = connection.execute(_SELECT_BY_ID, (chat_id,)).fetchone()
-    return None if row is None else _to_chat_usage(row)
+    return None if row is None else _to_chat_usage_row(row)
 
 
-def get_chat_usages(connection: sqlite3.Connection) -> list[ChatUsage]:
-    return [_to_chat_usage(row) for row in connection.execute(_SELECT_ALL)]
+def get_chat_usages(connection: sqlite3.Connection) -> list[ChatUsageRow]:
+    return [_to_chat_usage_row(row) for row in connection.execute(_SELECT_ALL)]
 
 
-def get_usage_summary(connection: sqlite3.Connection) -> UsageSummary:
-    prompt, completion, calls, chats = connection.execute(_SELECT_TOTAL).fetchone()
-    return UsageSummary(TokenUsage(prompt, completion, calls), chats)
+def get_usage_summary(connection: sqlite3.Connection) -> TotalUsageRow:
+    return _to_total_usage_row(connection.execute(_SELECT_TOTAL).fetchone())

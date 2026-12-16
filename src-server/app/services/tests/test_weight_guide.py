@@ -1,4 +1,4 @@
-from app.services.weight_guide import suggested_weight
+from app.domain.weight_guide import suggested_weight
 
 
 def test_weight_grows_with_level():

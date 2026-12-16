@@ -8,7 +8,7 @@ from app.database.dao.routines import create_routine
 from app.database.model.sqlite_training_reader import SqliteTrainingReader
 from app.database.model.sqlite_training_writer import SqliteTrainingWriter
 from app.database.sqlite.initialize import initialize_database
-from app.services.data_model.training import RoutineDetail, RoutineExercise
+from app.domain.data_model.training import RoutineDetail, RoutineExercise
 from app.services.model.errors import (
     ExerciseNotFoundError,
     RoutineDayTakenError,

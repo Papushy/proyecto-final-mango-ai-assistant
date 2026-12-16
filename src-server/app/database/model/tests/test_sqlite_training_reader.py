@@ -10,8 +10,8 @@ from app.database.sqlite.initialize import initialize_database
 from app.database.model import sqlite_training_reader
 from app.services import routine_changes
 from app.services.chat_tools import WEEKDAYS
-from app.services.data_model import training
-from app.services.data_model.training import (
+from app.domain.data_model import training
+from app.domain.data_model.training import (
     CatalogFilters,
     RoutineDetail,
     RoutineExercise,

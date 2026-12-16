@@ -5,11 +5,15 @@ El modelo no siempre filtra el catálogo, así que el servidor lo comprueba.
 
 import re
 from collections.abc import Sequence
+from typing import Protocol
 
-from app.services.data_model.chat_message import ChatMessage
-from app.services.data_model.training import CatalogExerciseSummary
-from app.services.routine_changes import normalize_text
+from app.domain.data_model.training import CatalogExerciseSummary
+from app.domain.wording import normalize_text
 
+PROFESSIONAL_NOTICE = (
+    "Aviso: para el ejercicio que te duela y consulta a un profesional antes "
+    "de entrenar con molestias en una articulación."
+)
 # Palabras ya normalizadas (ver normalize_text).
 _JOINT_PATTERNS = {
     "hombro": r"hombros?",
@@ -42,7 +46,14 @@ MAX_LISTED_PER_GROUP = 12
 _NUMBERED = re.compile(r"^\s*\d+[.)]\s")
 
 
-def joints_to_avoid(messages: Sequence[ChatMessage]) -> tuple[str, ...]:
+class Message(Protocol):
+    """Lo que las reglas leen de un mensaje de la conversación."""
+
+    role: str
+    content: str
+
+
+def joints_to_avoid(messages: Sequence[Message]) -> tuple[str, ...]:
     found: set[str] = set()
     previous = ""
     for message in messages:

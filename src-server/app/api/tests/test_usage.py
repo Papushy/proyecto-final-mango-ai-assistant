@@ -6,7 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.application import create_app
-from app.database.model.sqlite_usage_store import SqliteUsageStore
+from app.database.dao import chat_usage
 from app.llm.model.ollama_chat import OllamaChatModel
 from app.services.chat_tools import GET_CATALOG_EXERCISES
 
@@ -198,10 +198,10 @@ def test_usage_of_first_call_is_kept_when_second_call_fails(
 def test_failure_saving_usage_logs_only_the_error_type(
     database_path, monkeypatch, caplog
 ):
-    def failing_record(self, chat_id, usage):
+    def failing_add(*_args, **_kwargs):
         raise sqlite3.OperationalError(f"texto-del-error {SECRET_TEXT}")
 
-    monkeypatch.setattr(SqliteUsageStore, "record", failing_record)
+    monkeypatch.setattr(chat_usage, "add_chat_usage", failing_add)
     client = make_client(database_path, CountingClient((1, 1)))
 
     with caplog.at_level(logging.DEBUG):

@@ -62,7 +62,7 @@ export function ChatFlowPanel({
               disabled={busy}
               onClick={() => onDecide(true)}
             >
-              Sí
+              {flow.step === "offer" ? "Dejarlo fijo" : "Aplicar cambio"}
             </button>
             <button
               type="button"
@@ -70,7 +70,7 @@ export function ChatFlowPanel({
               disabled={busy}
               onClick={() => onDecide(false)}
             >
-              No
+              {flow.step === "offer" ? "No dejarlo fijo" : "No aplicarlo"}
             </button>
           </>
         ) : null}

@@ -78,7 +78,7 @@ export function ServerUrlPanel({ onSaved }: ServerUrlPanelProps) {
           placeholder={DEFAULT_SERVER_BASE_URL}
         />
         <button type="submit" className="button button--primary">
-          Guardar
+          Guardar URL
         </button>
       </form>
       {error ? (

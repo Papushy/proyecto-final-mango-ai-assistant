@@ -6,20 +6,30 @@ type UsagePageProps = {
   /** La pantalla se actualiza cada vez que se abre. */
   active: boolean;
   serverConfigVersion?: number;
+  onStart: () => void;
 };
 
-const count = (value: number) => value.toLocaleString("es-ES");
+const count = (value: number) =>
+  value.toLocaleString("es-ES", { useGrouping: true });
 
 const when = (iso: string) =>
   new Date(iso).toLocaleString("es-ES", {
     weekday: "long",
     day: "numeric",
     month: "long",
+  });
+
+const hour = (iso: string) =>
+  new Date(iso).toLocaleTimeString("es-ES", {
     hour: "2-digit",
     minute: "2-digit",
   });
 
-export function UsagePage({ active, serverConfigVersion = 0 }: UsagePageProps) {
+export function UsagePage({
+  active,
+  serverConfigVersion = 0,
+  onStart,
+}: UsagePageProps) {
   const [usage, setUsage] = useState<UsageList | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -60,33 +70,36 @@ export function UsagePage({ active, serverConfigVersion = 0 }: UsagePageProps) {
         </p>
       ) : null}
 
-      {usage ? (
+      {usage && usage.total.calls === 0 ? (
+        <>
+          <p>Aquí verás los tokens que gasta cada conversación.</p>
+          <button type="button" className="button button--primary" onClick={onStart}>
+            Ir a la conversación
+          </button>
+        </>
+      ) : usage ? (
         <>
           <div>
             <p className="usage-total">{count(usage.total.total_tokens)}</p>
             <p className="support">tokens en total</p>
           </div>
-          <ul className="rows">
-            <li className="row">
-              <span className="exercise__text">Entrada</span>
-              <span className="figure">{count(usage.total.prompt_tokens)}</span>
-            </li>
-            <li className="row">
-              <span className="exercise__text">Salida</span>
-              <span className="figure">
-                {count(usage.total.completion_tokens)}
-              </span>
-            </li>
-            <li className="row">
-              <span className="exercise__text">Llamadas al modelo</span>
-              <span className="figure">{count(usage.total.calls)}</span>
-            </li>
-          </ul>
+          <dl className="columns">
+            <div>
+              <dt className="support">Entrada</dt>
+              <dd>{count(usage.total.prompt_tokens)}</dd>
+            </div>
+            <div>
+              <dt className="support">Salida</dt>
+              <dd>{count(usage.total.completion_tokens)}</dd>
+            </div>
+            <div>
+              <dt className="support">Llamadas</dt>
+              <dd>{count(usage.total.calls)}</dd>
+            </div>
+          </dl>
 
-          <h2>Por conversación</h2>
-          {usage.chats.length === 0 ? (
-            <p className="support">Todavía no hay consumo.</p>
-          ) : (
+          <div className="stack">
+            <h2>Por conversación</h2>
             <ul className="rows">
               {usage.chats.map((chat) => (
                 <li key={chat.chat_id} className="row">
@@ -95,7 +108,7 @@ export function UsagePage({ active, serverConfigVersion = 0 }: UsagePageProps) {
                       {when(chat.updated_at)}
                     </span>
                     <span className="support">
-                      {count(chat.calls)}{" "}
+                      {hour(chat.updated_at)}, {count(chat.calls)}{" "}
                       {chat.calls === 1 ? "llamada" : "llamadas"}
                     </span>
                   </span>
@@ -103,7 +116,7 @@ export function UsagePage({ active, serverConfigVersion = 0 }: UsagePageProps) {
                 </li>
               ))}
             </ul>
-          )}
+          </div>
         </>
       ) : null}
 
@@ -113,7 +126,7 @@ export function UsagePage({ active, serverConfigVersion = 0 }: UsagePageProps) {
         onClick={() => void load()}
         disabled={loading}
       >
-        Recargar
+        Recargar consumo
       </button>
     </section>
   );

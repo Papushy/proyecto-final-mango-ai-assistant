@@ -58,6 +58,7 @@ function App() {
           <UsagePage
             active={tab === "usage"}
             serverConfigVersion={serverConfigVersion}
+            onStart={() => setTab("conversation")}
           />
         </div>
         <ServerUrlPanel onSaved={handleServerUrl} />

@@ -104,7 +104,34 @@ h2 {
   flex: 1;
   display: flex;
   flex-direction: column;
-  gap: var(--s4);
+  gap: var(--s5);
+}
+
+/* La acción principal queda abajo, a mano, sin tapar lo último. */
+.dock {
+  position: sticky;
+  bottom: var(--safe-bottom);
+  display: grid;
+  gap: var(--s2);
+  margin-top: auto;
+  padding: var(--s3) 0;
+  background: var(--bg);
+}
+
+.dock:empty {
+  display: none;
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(5.5rem, 1fr));
+  gap: var(--s3);
+  margin: 0;
+}
+
+.columns dd {
+  margin: 0;
+  font-size: var(--title);
 }
 
 .screen-header {
@@ -195,6 +222,9 @@ h2 {
 }
 
 .button--text {
+  align-self: flex-start;
+  justify-self: start;
+  text-align: left;
   min-height: var(--tap);
   padding-inline: 0;
   background: none;
@@ -218,8 +248,7 @@ h2 {
 .button-row {
   display: flex;
   flex-wrap: wrap;
-  justify-content: center;
-  column-gap: var(--s5);
+  column-gap: var(--s4);
 }
 
 .button-row > .button--primary,
@@ -338,9 +367,6 @@ input[type="checkbox"] {
   padding-bottom: var(--s3);
 }
 
-.screen .stack + .stack {
-  margin-top: var(--s4);
-}
 
 .routine__main {
   flex: 1;
@@ -395,7 +421,7 @@ input[type="checkbox"] {
 
 .exercise-form__row {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(6rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(5rem, 1fr));
   gap: var(--s2);
 }
 
@@ -416,7 +442,7 @@ input[type="checkbox"] {
 /* Conversación */
 
 .conversation-screen {
-  gap: var(--s3);
+  gap: var(--s4);
 }
 
 .chat-consent,
@@ -601,4 +627,13 @@ select.settings-form__input,
   overflow: hidden;
   clip: rect(0, 0, 0, 0);
   white-space: nowrap;
+}
+
+.exercise-form__field input {
+  padding-inline: var(--s2);
+}
+
+/* Borrar queda lejos de la acción principal. */
+.screen > .button--danger {
+  margin-bottom: var(--s5);
 }

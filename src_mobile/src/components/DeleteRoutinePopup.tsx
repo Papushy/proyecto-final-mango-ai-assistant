@@ -6,6 +6,7 @@ type DeleteRoutinePopupProps = {
   error: string | null;
   onConfirm: () => void;
   onCancel: () => void;
+  confirmLabel?: string;
 };
 
 export function DeleteRoutinePopup({
@@ -14,6 +15,7 @@ export function DeleteRoutinePopup({
   error,
   onConfirm,
   onCancel,
+  confirmLabel = "Eliminar rutina",
 }: DeleteRoutinePopupProps) {
   const dialog = useRef<HTMLDialogElement>(null);
 
@@ -50,7 +52,7 @@ export function DeleteRoutinePopup({
           disabled={busy}
           onClick={onConfirm}
         >
-          Sí
+          {confirmLabel}
         </button>
         <button
           type="button"
@@ -59,7 +61,7 @@ export function DeleteRoutinePopup({
           onClick={onCancel}
           autoFocus
         >
-          No
+          Cancelar
         </button>
       </div>
     </dialog>

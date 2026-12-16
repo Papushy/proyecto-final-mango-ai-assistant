@@ -17,6 +17,7 @@ import {
   UNSAVED_WEEKDAY_MESSAGE,
 } from "../../lib/routineView";
 import { WEEKDAYS, weekdayLabel } from "../../lib/weekdays";
+import { DeleteRoutinePopup } from "../DeleteRoutinePopup";
 import { ExerciseSummary } from "../ExerciseSummary";
 import { RowMenu } from "../RowMenu";
 import { ExerciseForm } from "./ExerciseForm";
@@ -55,6 +56,8 @@ export function RoutineEditor({
   const [error, setError] = useState<string | null>(null);
   const [addingExercise, setAddingExercise] = useState(mode === "create");
   const [editingPosition, setEditingPosition] = useState<number | null>(null);
+  // Qué se va a borrar: la rutina o la posición de un ejercicio.
+  const [confirming, setConfirming] = useState<"routine" | number | null>(null);
 
   const weekdayOptions = useMemo(() => {
     return WEEKDAYS.filter(
@@ -199,10 +202,6 @@ export function RoutineEditor({
     if (!routine) {
       return;
     }
-    const label = weekdayLabel(routine.weekday);
-    if (!window.confirm(`¿Eliminar la rutina del ${label}?`)) {
-      return;
-    }
     await runMutation(async () => {
       await deleteRoutine(routine.weekday);
       await onDeleted();
@@ -279,12 +278,6 @@ export function RoutineEditor({
         </h1>
       </header>
 
-      {error ? (
-        <p className="form-message form-message--error" role="alert">
-          {error}
-        </p>
-      ) : null}
-
       {creating ? (
         <form id="new-routine" className="stack" onSubmit={handleCreate}>
           {metaFields}
@@ -323,10 +316,7 @@ export function RoutineEditor({
                         {
                           label: "Quitar",
                           danger: true,
-                          onSelect: () =>
-                            creating
-                              ? removeLocalExercise(index)
-                              : void handleRemoveExercise(position),
+                          onSelect: () => setConfirming(position),
                         },
                       ]}
                     />
@@ -361,10 +351,10 @@ export function RoutineEditor({
             onSubmit={handleAddExercise}
           />
         ) : null}
-        {!addingExercise && editingPosition === null ? (
+        {creating && !addingExercise && editingPosition === null ? (
           <button
             type="button"
-            className={`button ${creating ? "button--text" : "button--primary"}`}
+            className="button button--text"
             onClick={() => setAddingExercise(true)}
             disabled={busy || weekdayUnsaved || atExerciseLimit}
           >
@@ -373,16 +363,7 @@ export function RoutineEditor({
         ) : null}
       </section>
 
-      {creating ? (
-        <button
-          type="submit"
-          form="new-routine"
-          className="button button--primary"
-          disabled={busy}
-        >
-          Crear rutina
-        </button>
-      ) : (
+      {creating ? null : (
         <details className="disclosure" open={weekdayUnsaved || undefined}>
           <summary>Cambiar nombre o día</summary>
           <form className="stack" onSubmit={handlePatchMetadata}>
@@ -398,12 +379,64 @@ export function RoutineEditor({
         <button
           type="button"
           className="button button--text button--danger"
-          onClick={handleDeleteRoutine}
+          onClick={() => setConfirming("routine")}
           disabled={busy}
         >
           Eliminar rutina
         </button>
       ) : null}
+
+      {confirming !== null ? (
+        <DeleteRoutinePopup
+          question={
+            confirming === "routine"
+              ? `¿Eliminar la rutina del ${weekdayLabel(routine?.weekday ?? createWeekday).toLowerCase()}?`
+              : `¿Quitar «${exercises[confirming - 1]?.name}» de la rutina?`
+          }
+          confirmLabel={confirming === "routine" ? "Eliminar rutina" : "Quitar ejercicio"}
+          busy={busy}
+          error={null}
+          onCancel={() => setConfirming(null)}
+          onConfirm={() => {
+            const target = confirming;
+            setConfirming(null);
+            if (target === "routine") {
+              void handleDeleteRoutine();
+            } else if (creating) {
+              removeLocalExercise(target - 1);
+            } else {
+              void handleRemoveExercise(target);
+            }
+          }}
+        />
+      ) : null}
+
+      <div className="dock">
+        {error ? (
+          <p className="form-message form-message--error" role="alert">
+            {error}
+          </p>
+        ) : null}
+        {creating ? (
+          <button
+            type="submit"
+            form="new-routine"
+            className="button button--primary"
+            disabled={busy}
+          >
+            Crear rutina
+          </button>
+        ) : !addingExercise && editingPosition === null ? (
+          <button
+            type="button"
+            className="button button--primary"
+            onClick={() => setAddingExercise(true)}
+            disabled={busy || weekdayUnsaved || atExerciseLimit}
+          >
+            Añadir ejercicio
+          </button>
+        ) : null}
+      </div>
     </div>
   );
 }

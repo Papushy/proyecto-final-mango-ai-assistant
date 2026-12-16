@@ -108,6 +108,11 @@ export function RecommendationFormPanel({
           {multiSelect("Articulaciones lesionadas (opcional)", "injured_joints", JOINTS)}
         </details>
       </div>
+      {isFormComplete(form) ? null : (
+        <p className="support">
+          Elige día, objetivo, material, nivel y grupos musculares.
+        </p>
+      )}
       <div className="button-row">
         <button
           type="button"
@@ -115,7 +120,7 @@ export function RecommendationFormPanel({
           disabled={busy || !isFormComplete(form)}
           onClick={() => onSubmit(form)}
         >
-          {busy ? "Preparando…" : "Recomendar"}
+          {busy ? "Preparando…" : "Recomendar rutina"}
         </button>
         <button type="button" className="button button--text" disabled={busy} onClick={onExit}>
           Salir
@@ -158,7 +163,7 @@ export function RecommendationActions({
           disabled={busy}
           onClick={() => onSave(Boolean(replaceDay))}
         >
-          Sí
+          {replaceDay ? "Reemplazar rutina" : "Guardar rutina"}
         </button>
         <button
           type="button"
@@ -166,7 +171,7 @@ export function RecommendationActions({
           disabled={busy}
           onClick={replaceDay ? onKeep : onDiscard}
         >
-          No
+          {replaceDay ? "Conservar la actual" : "Descartar"}
         </button>
         {replaceDay ? null : (
           <button

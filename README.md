@@ -34,10 +34,10 @@ Los módulos `app/database/dao/routines.py` y `app/database/dao/exercises.py` gu
 
 `app/database/dao/exercise_catalog.py` consulta el catálogo de ejercicios (solo lectura). Admite filtros opcionales por grupo muscular principal, material y nivel, y por articulaciones a evitar. Expone el vocabulario admitido en constantes. Si un filtro lleva un valor desconocido, lanza un error que nombra el filtro y no repite el valor recibido. El chat la usa con la función de consulta del catálogo.
 
-Para conversar con el modelo, descarga con Ollama el modelo por defecto, `qwen3.5:9b`, y arranca el servidor desde `src-server/` con Ollama en marcha:
+Para conversar con el modelo, descarga con Ollama el modelo por defecto, `qwen3.5:4b`, y arranca el servidor desde `src-server/` con Ollama en marcha:
 
 ```sh
-ollama pull qwen3.5:9b
+ollama pull qwen3.5:4b
 .venv/Scripts/python -m uvicorn main:app
 ```
 
@@ -101,7 +101,7 @@ Iniciar sesión con Tailscale en el ordenador y en el móvil, y apuntar la app a
 
 El fichero `.env` es local y no se sube al repositorio. [`.env.example`](.env.example) lista las variables que el proyecto lee.
 
-`MANGO_OLLAMA_MODEL` elige el modelo de Ollama que usa `/chat`; sin ella, o vacía, es `qwen3.5:9b`. El servidor no carga `.env`: la variable se pone en el entorno del proceso que arranca `uvicorn`, y el modelo tiene que estar descargado con `ollama pull` y admitir funciones (*tool calling*): con uno que no las admite, `/chat` responde 503 a todos los mensajes.
+`MANGO_OLLAMA_MODEL` elige el modelo de Ollama que usa `/chat`; sin ella, o vacía, es `qwen3.5:4b`. El servidor no carga `.env`: la variable se pone en el entorno del proceso que arranca `uvicorn`, y el modelo tiene que estar descargado con `ollama pull` y admitir funciones (*tool calling*): con uno que no las admite, `/chat` responde 503 a todos los mensajes.
 
 Con un modelo de nube, Ollama reenviaría la conversación a ollama.com y saldría del ordenador. Por eso el servidor no arranca si `MANGO_OLLAMA_MODEL` acaba en `:cloud` o en `-cloud`, sin distinguir mayúsculas. Para cubrir los modelos de nube con otro nombre, arranca Ollama con `OLLAMA_NO_CLOUD=1`, que desactiva sus funciones de nube.
 
@@ -110,11 +110,11 @@ Con un modelo de nube, Ollama reenviaría la conversación a ollama.com y saldr�
 | Síntoma | Qué hacer |
 | --- | --- |
 | La app no conecta con el servidor | Comprueba que el servidor está arrancado y que Tailscale está activo en el ordenador y en el móvil. |
-| El servidor no arranca y el error dice que no se admiten modelos de nube | Pon en `MANGO_OLLAMA_MODEL` un modelo local descargado, o quita la variable para usar `qwen3.5:9b`, y vuelve a arrancar el servidor. |
+| El servidor no arranca y el error dice que no se admiten modelos de nube | Pon en `MANGO_OLLAMA_MODEL` un modelo local descargado, o quita la variable para usar `qwen3.5:4b`, y vuelve a arrancar el servidor. |
 | El servidor no arranca porque no reconoce la base de datos | El fichero `mango.db` no coincide con un esquema conocido, o tiene una versión de esquema mayor que la del código. Haz copia de seguridad del fichero y crea una base nueva, o restaura una copia compatible. |
 | `/chat` responde 503 y dice que Ollama no está en marcha | Arranca Ollama, o comprueba que sigue en marcha si la respuesta se cortó a medias, y vuelve a intentarlo. |
 | `/chat` responde 503 y dice que el modelo no está descargado | Descarga el modelo que nombra el mensaje con `ollama pull`, o pon en `MANGO_OLLAMA_MODEL` uno ya descargado y vuelve a arrancar el servidor. |
-| `/chat` responde 503 y dice que el modelo no admite funciones | Pon en `MANGO_OLLAMA_MODEL` un modelo local que admita funciones (*tool calling*), o quita la variable para usar `qwen3.5:9b`, y vuelve a arrancar el servidor. |
+| `/chat` responde 503 y dice que el modelo no admite funciones | Pon en `MANGO_OLLAMA_MODEL` un modelo local que admita funciones (*tool calling*), o quita la variable para usar `qwen3.5:4b`, y vuelve a arrancar el servidor. |
 
 ## Documentación
 

@@ -430,15 +430,6 @@ input[type="checkbox"] {
   gap: var(--s1);
 }
 
-/* Consumo */
-
-.usage-total {
-  font-size: 2.5rem;
-  font-weight: 600;
-  line-height: 1.1;
-  overflow-wrap: anywhere;
-}
-
 /* Conversación */
 
 .conversation-screen {

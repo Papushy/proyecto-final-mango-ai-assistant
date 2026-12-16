@@ -1,5 +1,4 @@
 from typing import Any, Literal
-from uuid import UUID
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -69,8 +68,8 @@ class FlowOut(BaseModel):
 
 
 class ChatRequest(BaseModel):
-    # Sin chat_id el servidor abre un chat nuevo y devuelve su identificador.
-    chat_id: UUID | None = None
+    # Consentimiento para enviar métricas de uso de esta petición.
+    telemetry_consent: bool = False
     messages: list[MessageIn] = Field(min_length=1)
     # El flujo abierto. Sin él, el servidor detecta la intención del mensaje.
     flow: FlowIn | None = None
@@ -90,7 +89,6 @@ class MessageOut(BaseModel):
 
 class ChatResponse(BaseModel):
     message: MessageOut
-    chat_id: UUID
     flow: FlowOut | None = None
 
 
@@ -100,6 +98,7 @@ class ChangeRequest(BaseModel):
     step: Literal["review", "offer"] = "review"
     day: Weekday | None = None
     accept: bool
+    telemetry_consent: bool = False
     changes: list[ChangeItem] = Field(min_length=1, max_length=10)
 
 
@@ -109,7 +108,7 @@ class ChangeResponse(BaseModel):
 
 
 class RecommendationRequest(BaseModel):
-    chat_id: UUID | None = None
+    telemetry_consent: bool = False
     # El historial solo sirve para las articulaciones que ya se mencionaron.
     messages: list[MessageIn] = Field(default_factory=list)
     day: Weekday
@@ -128,6 +127,5 @@ class RecommendationRequest(BaseModel):
 
 class RecommendationResponse(BaseModel):
     message: MessageOut
-    chat_id: UUID
     # Sin rutina no hay ejercicios que cumplan los datos.
     routine: RoutineOut | None = None

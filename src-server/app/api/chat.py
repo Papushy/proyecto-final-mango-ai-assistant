@@ -1,6 +1,5 @@
 from collections.abc import Iterator
 from contextlib import contextmanager
-from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
@@ -60,15 +59,13 @@ def chat(
     messages = [
         ChatMessage(message.role, message.content) for message in body.messages
     ]
-    chat_id = body.chat_id or uuid4()
     open_flow = (
         ChatFlow(body.flow.intent, "text", body.flow.day) if body.flow else None
     )
     with _model_errors():
-        reply = service.reply(str(chat_id), messages, open_flow)
+        reply = service.reply(messages, open_flow, body.telemetry_consent)
     return ChatResponse(
         message=MessageOut(role=reply.role, content=reply.content),
-        chat_id=chat_id,
         flow=_flow_out(reply.flow),
     )
 
@@ -78,7 +75,6 @@ def recommendation(
     body: RecommendationRequest,
     service: ChatService = Depends(get_chat_service),
 ):
-    chat_id = body.chat_id or uuid4()
     criteria = RecommendationCriteria(
         day=body.day,
         objective=body.objective,
@@ -91,14 +87,13 @@ def recommendation(
     )
     with _model_errors():
         result = service.recommend(
-            str(chat_id),
             [ChatMessage(m.role, m.content) for m in body.messages],
             criteria,
+            body.telemetry_consent,
         )
     routine = result.routine
     return RecommendationResponse(
         message=MessageOut(role="assistant", content=result.content),
-        chat_id=chat_id,
         routine=None
         if routine is None
         else RoutineOut(
@@ -132,7 +127,7 @@ def chat_change(
             for change in body.changes
         ),
     )
-    reply = service.decide_change(flow, body.accept)
+    reply = service.decide_change(flow, body.accept, body.telemetry_consent)
     return ChangeResponse(
         message=MessageOut(role=reply.role, content=reply.content),
         flow=_flow_out(reply.flow),

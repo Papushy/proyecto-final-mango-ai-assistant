@@ -15,7 +15,6 @@ __all__ = [
     "RoutineDayTakenError",
     "RoutineFullError",
     "RoutineNotFoundError",
-    "UsageStoreError",
 ]
 
 
@@ -37,7 +36,3 @@ class ModelWithoutToolsError(Exception):
     def __init__(self, model: str) -> None:
         super().__init__(model)
         self.model = model
-
-
-class UsageStoreError(Exception):
-    """El consumo no se pudo guardar."""

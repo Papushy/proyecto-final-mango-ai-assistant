@@ -7,13 +7,20 @@ APP = Path(__file__).resolve().parents[1]
 # Lo que cada capa no puede importar.
 FORBIDDEN = {
     "domain": (
-        "app.api", "app.services", "app.database", "app.llm",
-        "fastapi", "pydantic", "ollama", "sqlite3",
+        "app.api", "app.services", "app.database", "app.llm", "app.telemetry",
+        "fastapi", "pydantic", "ollama", "sqlite3", "posthog",
     ),
-    "services": ("app.api", "app.database", "app.llm", "fastapi", "ollama", "sqlite3"),
-    "api": ("app.domain", "app.database", "app.llm", "ollama", "sqlite3"),
-    "database": ("app.api", "fastapi", "ollama"),
-    "llm": ("app.api", "app.database", "fastapi", "sqlite3"),
+    "services": (
+        "app.api", "app.database", "app.llm", "app.telemetry",
+        "fastapi", "ollama", "sqlite3", "posthog",
+    ),
+    "api": (
+        "app.domain", "app.database", "app.llm", "app.telemetry",
+        "ollama", "sqlite3", "posthog",
+    ),
+    "database": ("app.api", "app.telemetry", "fastapi", "ollama", "posthog"),
+    "llm": ("app.api", "app.database", "app.telemetry", "fastapi", "sqlite3", "posthog"),
+    "telemetry": ("app.api", "app.database", "app.llm", "fastapi", "ollama", "sqlite3"),
 }
 
 

@@ -7,6 +7,7 @@ from datetime import date
 from pathlib import Path
 
 import ollama
+from dotenv import dotenv_values
 from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
@@ -14,17 +15,16 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.api.chat import router as chat_router
 from app.api.chat import validation_error_handler
 from app.api.routines import router as routines_router
-from app.api.usage import router as usage_router
 from app.database.model.sqlite_training_reader import SqliteTrainingReader
 from app.database.model.sqlite_training_writer import SqliteTrainingWriter
-from app.database.model.sqlite_usage_store import SqliteUsageStore
 from app.database.sqlite.initialize import DATABASE_PATH, initialize_database
 from app.llm.model.ollama_chat import OllamaChatModel
+from app.services.model.agent_telemetry import AgentTelemetry
 from app.services.model.chat_model import ChatModel
 from app.services.model.chat_service import ChatService
 from app.services.model.pending_changes import PendingChanges
 from app.services.model.routine_service import RoutineService
-from app.services.model.usage_service import UsageService
+from app.telemetry.model.posthog_telemetry import NoTelemetry, PosthogTelemetry
 
 OLLAMA_HOST = "http://127.0.0.1:11434"
 HOST_VARIABLE = "MANGO_OLLAMA_HOST"
@@ -36,6 +36,13 @@ LOCAL_OLLAMA_HOST = re.compile(
 DEFAULT_MODEL = "qwen3.5:4b"
 MODEL_VARIABLE = "MANGO_OLLAMA_MODEL"
 CLOUD_SUFFIXES = (":cloud", "-cloud")
+# El `.env` de la raíz del proyecto. En el contenedor no existe.
+ENV_FILE = Path(__file__).resolve().parents[2] / ".env"
+POSTHOG_KEY_VARIABLE = "MANGO_POSTHOG_KEY"
+POSTHOG_HOST_VARIABLE = "MANGO_POSTHOG_HOST"
+POSTHOG_HOST = "https://eu.i.posthog.com"
+# Solo la región de la UE.
+EU_POSTHOG_HOSTS = (POSTHOG_HOST, "https://eu.posthog.com")
 
 # WebView de Tauri 2 y Vite (`tauri dev` / `tauri android dev`). El origen es
 # el de la app, no la URL del servidor: en Android el Vite de desarrollo se
@@ -81,6 +88,34 @@ def ollama_host_from_environment(environ: Mapping[str, str]) -> str:
     return host
 
 
+def with_env_file(environ: Mapping[str, str], path: Path) -> dict[str, str]:
+    """El entorno más las variables de PostHog del `.env`; manda el entorno.
+
+    Del fichero no se carga nada más: tiene también claves de desarrollo.
+    """
+    values = dotenv_values(path)
+    merged = {
+        name: values[name]
+        for name in (POSTHOG_KEY_VARIABLE, POSTHOG_HOST_VARIABLE)
+        if values.get(name)
+    }
+    merged.update({name: value for name, value in environ.items() if value})
+    return merged
+
+
+def telemetry_from_environment(environ: Mapping[str, str]):
+    key = environ.get(POSTHOG_KEY_VARIABLE, "").strip()
+    if not key:
+        return NoTelemetry()
+    host = environ.get(POSTHOG_HOST_VARIABLE, "").strip() or POSTHOG_HOST
+    if host.rstrip("/") not in EU_POSTHOG_HOSTS:
+        raise ValueError(
+            f"{POSTHOG_HOST_VARIABLE} solo admite PostHog en la UE: "
+            + " o ".join(EU_POSTHOG_HOSTS)
+        )
+    return PosthogTelemetry(key, host.rstrip("/"))
+
+
 def _configure_logging() -> None:
     # Solo el logger "app": basicConfig activaría también el INFO de httpx y de
     # otras librerías. Un handler ya puesto se respeta.
@@ -98,6 +133,7 @@ def create_app(
     chat_model: ChatModel | None = None,
     database_path: Path = DATABASE_PATH,
     today: Callable[[], date] = date.today,
+    telemetry: AgentTelemetry | None = None,
 ) -> FastAPI:
     if chat_model is None:
         # trust_env=False: un proxy del entorno (HTTP_PROXY, ALL_PROXY) no
@@ -109,10 +145,15 @@ def create_app(
             ),
         )
 
+    if telemetry is None:
+        telemetry = telemetry_from_environment(with_env_file(os.environ, ENV_FILE))
+
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         initialize_database(database_path)
         yield
+        # Envía lo pendiente; un adaptador de test puede no tener cierre.
+        getattr(app.state.telemetry, "shutdown", lambda: None)()
 
     _configure_logging()
     app = FastAPI(lifespan=lifespan)
@@ -127,8 +168,8 @@ def create_app(
     app.state.chat_model = chat_model
     app.state.training_reader = SqliteTrainingReader(database_path)
     app.state.training_writer = SqliteTrainingWriter(database_path)
-    app.state.usage_store = SqliteUsageStore(database_path)
     app.state.today = today
+    app.state.telemetry = telemetry
     app.state.pending_changes = PendingChanges()
     # Se leen de app.state en cada petición para poder sustituir un adaptador.
     state = app.state
@@ -136,17 +177,15 @@ def create_app(
         state.chat_model,
         state.training_reader,
         state.training_writer,
-        state.usage_store,
+        state.telemetry,
         state.pending_changes,
         state.today(),
     )
     state.routine_service = lambda: RoutineService(
         state.training_reader, state.training_writer
     )
-    state.usage_service = lambda: UsageService(state.usage_store)
     app.include_router(chat_router)
     app.include_router(routines_router)
-    app.include_router(usage_router)
     app.add_exception_handler(RequestValidationError, validation_error_handler)
     return app
 

@@ -3,7 +3,6 @@ import logging
 import sqlite3
 import traceback
 from datetime import date
-from uuid import UUID
 
 import httpx
 import ollama
@@ -145,7 +144,6 @@ def test_chat_returns_model_reply(client):
 
     assert response.status_code == 200
     body = response.json()
-    assert UUID(body.pop("chat_id"))
     assert body == {
         "message": {"role": "assistant", "content": "respuesta del doble"}
     }
@@ -463,7 +461,6 @@ def test_invalid_tool_call_still_returns_200(database_path, call):
 
     assert response.status_code == 200
     body = response.json()
-    assert UUID(body.pop("chat_id"))
     assert body == {"message": {"role": "assistant", "content": "final"}}
     result = model.calls[1][-1]
     assert result.role == "tool"
@@ -486,7 +483,6 @@ def test_tool_arguments_not_in_response_or_logs(database_path, caplog):
 
     assert response.status_code == 200
     body = response.json()
-    assert UUID(body.pop("chat_id"))
     assert body == {
         "message": {
             "role": "assistant",

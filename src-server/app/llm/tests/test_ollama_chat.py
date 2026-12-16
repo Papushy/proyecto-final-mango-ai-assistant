@@ -21,8 +21,6 @@ class FakeClient:
         self, content="respuesta", thinking=None, error=None, tool_calls=None
     ):
         self.tool_calls = tool_calls
-        self.prompt_tokens = None
-        self.completion_tokens = None
         self.content = content
         self.thinking = thinking
         self.error = error
@@ -39,8 +37,6 @@ class FakeClient:
                 thinking=self.thinking,
                 tool_calls=self.tool_calls,
             ),
-            prompt_eval_count=self.prompt_tokens,
-            eval_count=self.completion_tokens,
         )
 
 
@@ -66,21 +62,6 @@ def test_chat_sends_model_and_messages():
             "keep_alive": "30m",
         }
     ]
-
-
-def test_chat_reports_token_usage_from_ollama():
-    client = FakeClient()
-    client.prompt_tokens, client.completion_tokens = 42, 7
-
-    reply = OllamaChatModel("un-modelo", client).chat(MESSAGES)
-
-    assert (reply.usage.prompt_tokens, reply.usage.completion_tokens) == (42, 7)
-
-
-def test_chat_usage_is_zero_when_ollama_reports_no_counts():
-    reply = OllamaChatModel("un-modelo", FakeClient()).chat(MESSAGES)
-
-    assert (reply.usage.prompt_tokens, reply.usage.completion_tokens) == (0, 0)
 
 
 @pytest.mark.parametrize("model", ["qwen3.5:4b", "llama3.2"])

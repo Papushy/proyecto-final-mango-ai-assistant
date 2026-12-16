@@ -135,6 +135,7 @@ def handle_change(
     call: ToolCall,
     today: date,
     confirmation: str | None,
+    avoided_joints: Sequence[str] = (),
 ) -> ToolResult:
     # Los errores no repiten los valores recibidos: pueden revelar datos de salud.
     if not isinstance(call.arguments, Mapping):
@@ -142,6 +143,8 @@ def handle_change(
     arguments = call.arguments
     today_weekday = WEEKDAYS[today.weekday()]
     try:
+        if avoided_joints:
+            _check_exercises(reader, call.name, arguments, avoided_joints)
         if call.name == SAVE_ROUTINE:
             change = _plan_save_routine(reader, arguments, today_weekday)
         elif call.name == EDIT_ROUTINE:
@@ -189,6 +192,35 @@ def handle_change(
         {"estado": "guardado", "descripcion": description},
         applied_change=description,
     )
+
+
+def _check_exercises(
+    reader: TrainingReader,
+    tool_name: str,
+    arguments: Mapping[str, Any],
+    avoided_joints: Sequence[str],
+) -> None:
+    if tool_name == SAVE_ROUTINE:
+        exercises = _parse_exercise_list(arguments.get("exercises"))
+    elif tool_name in (SAVE_EXERCISE, EDIT_EXERCISE):
+        exercises = (_parse_exercise(arguments),)
+    else:
+        return
+    allowed = {
+        normalize_text(exercise.name)
+        for exercise in reader.get_catalog_exercises(
+            muscle_group=None,
+            equipment=None,
+            level=None,
+            excluded_joints=avoided_joints,
+        )
+    }
+    if any(normalize_text(e.name) not in allowed for e in exercises):
+        raise _InvalidArguments(
+            "No propongas ni guardes eso: algún ejercicio no está en el "
+            "catálogo o carga una articulación que el usuario quiere evitar. "
+            "Usa solo los ejercicios admitidos"
+        )
 
 
 def describe_exercise(exercise: RoutineExercise) -> str:

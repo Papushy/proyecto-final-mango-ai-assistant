@@ -26,6 +26,8 @@ from app.services.data_model.chat_message import ChatMessage, ToolCall
 from app.services.data_model.model_reply import ModelReply
 
 SECRET_TEXT = "me-duele-la-rodilla-izquierda"
+# Sin articulaciones: no activa las comprobaciones que leen el catálogo antes.
+NEUTRAL_SECRET = "texto-privado-del-usuario"
 MONDAY = date(2026, 12, 14)
 
 
@@ -488,7 +490,7 @@ def test_tool_arguments_not_in_response_or_logs(database_path, caplog):
     assert body == {
         "message": {
             "role": "assistant",
-            "content": f"final\n\n{PROFESSIONAL_NOTICE}",
+            "content": f"{PROFESSIONAL_NOTICE}\n\nfinal",
         }
     }
     assert GET_CATALOG_EXERCISES not in response.text
@@ -546,11 +548,11 @@ def test_database_error_returns_500(tmp_path, caplog, content):
     model = ScriptedChatModel(ModelReply("", (call,)), ModelReply("final"))
 
     with caplog.at_level(logging.DEBUG):
-        response = post(tool_client(model, database_path), [user(SECRET_TEXT)])
+        response = post(tool_client(model, database_path), [user(NEUTRAL_SECRET)])
 
     assert response.status_code == 500
-    assert SECRET_TEXT not in response.text
-    assert SECRET_TEXT not in caplog.text
+    assert NEUTRAL_SECRET not in response.text
+    assert NEUTRAL_SECRET not in caplog.text
     assert "rodilla" not in caplog.text
     assert len(model.calls) == 1
     assert database_path.exists() == (content is not None)
@@ -561,8 +563,8 @@ def test_database_error_returns_500(tmp_path, caplog, content):
         create_app(chat_model=again, database_path=database_path)
     )
     with pytest.raises(sqlite3.DatabaseError) as raised:
-        post(raising, [user(SECRET_TEXT)])
-    assert SECRET_TEXT not in str(raised.value)
+        post(raising, [user(NEUTRAL_SECRET)])
+    assert NEUTRAL_SECRET not in str(raised.value)
     assert "rodilla" not in str(raised.value)
 
 
@@ -1058,7 +1060,9 @@ def test_write_arguments_not_in_response_or_logs(database_path, caplog):
         response = post(client, [user(SECRET_TEXT)])
 
     assert response.status_code == 200
-    assert response.json()["message"]["content"] == "final"
+    assert response.json()["message"]["content"] == (
+        f"{PROFESSIONAL_NOTICE}\n\nfinal"
+    )
     assert SECRET_TEXT not in response.text
     assert SECRET_TEXT not in caplog.text
     assert stored_routines(database_path) == ([], [])
@@ -1095,7 +1099,7 @@ def test_write_to_a_locked_database_returns_500_without_text(
     save = tool_message("save_routine", ROUTINE_ARGUMENTS)
     final = ollama.Message(role="assistant", content="Listo.")
     client, _ = scripted_chat(database_path, save, final, save, final)
-    content = proposed_text(post(client, [user(SECRET_TEXT)]))
+    content = proposed_text(post(client, [user(NEUTRAL_SECRET)]))
     app = create_app(
         chat_model=OllamaChatModel("m", ScriptedClient(save, final)),
         database_path=database_path,
@@ -1104,7 +1108,7 @@ def test_write_to_a_locked_database_returns_500_without_text(
     failing = RaisingWriter()
     app.state.training_writer = failing
     locked = TestClient(app, raise_server_exceptions=False)
-    history = [user(SECRET_TEXT), assistant(content), user("sí")]
+    history = [user(NEUTRAL_SECRET), assistant(content), user("sí")]
 
     with caplog.at_level(logging.DEBUG):
         response = post(locked, history)
@@ -1112,9 +1116,9 @@ def test_write_to_a_locked_database_returns_500_without_text(
     assert response.status_code == 500
     assert len(failing.calls) == 1
     assert failing.calls[0][0].name == "Pierna"
-    assert SECRET_TEXT not in response.text
+    assert NEUTRAL_SECRET not in response.text
     assert "Pierna" not in response.text
-    assert SECRET_TEXT not in caplog.text
+    assert NEUTRAL_SECRET not in caplog.text
     assert stored_routines(database_path) == ([], [])
 
 

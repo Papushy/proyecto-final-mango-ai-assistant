@@ -1,14 +1,29 @@
 from collections.abc import Sequence
 from datetime import date
 
-from app.services.chat_tools import build_tools, call_tool, weekday_for
+from app.services.chat_tools import (
+    GET_ROUTINE_FOR_DAY,
+    build_tools,
+    call_tool,
+    weekday_for,
+)
 from app.services.data_model.chat_message import ChatMessage
 from app.services.data_model.model_reply import ToolResult
+from app.services.data_model.training import CatalogExerciseSummary
+from app.services.joint_safety import (
+    allowed_list,
+    joints_in_message,
+    joints_to_avoid,
+    proposes_exercises,
+    unsafe_proposal,
+)
 from app.services.model.chat_model import ChatModel
 from app.services.model.pending_changes import PendingChanges
 from app.services.model.training_reader import TrainingReader
 from app.services.model.training_writer import TrainingWriter
 from app.services.routine_changes import (
+    DELETE_EXERCISE,
+    DELETE_ROUTINE,
     WRITE_TOOLS,
     collapse_spaces,
     confirmation_for,
@@ -71,9 +86,21 @@ SYSTEM_PROMPT = (
     "no los pongas en argumentos de escritura ni en nombres guardados."
 )
 PROFESSIONAL_NOTICE = (
-    "Aviso: antes de entrenar con molestias en una articulación, consulta a un "
-    "profesional."
+    "Aviso: para el ejercicio que te duela y consulta a un profesional antes "
+    "de entrenar con molestias en una articulación."
 )
+CORRECTION = (
+    "Corrige tu respuesta anterior: propone ejercicios que no puedes. Usa solo "
+    "ejercicios de la lista de admitidos, con su nombre exacto, y no nombres "
+    "ningún otro. Si un grupo muscular pedido no tiene ejercicios admitidos, "
+    "dilo."
+)
+FALLBACK = (
+    "Solo puedo proponerte estos ejercicios del catálogo, que no cargan las "
+    "articulaciones que quieres evitar. Dime cuáles quieres en tu rutina."
+)
+# Con solo estas llamadas la respuesta habla de lo guardado, no propone.
+READ_OR_DELETE = (GET_ROUTINE_FOR_DAY, DELETE_ROUTINE, DELETE_EXERCISE)
 APPLIED_PREFIX = "Cambio guardado:"
 NOTHING_SAVED = "No se ha guardado nada."
 ASK_AGAIN = f"{NOTHING_SAVED} Vuelve a pedirme el cambio y te lo propondré."
@@ -92,13 +119,19 @@ def reply_to_chat(
     plain = confirmation is not None and is_plain_confirmation(
         messages[-1].content
     )
+    joints = joints_to_avoid(messages)
     # Un «sí» sin más aplica el cambio recordado sin depender del modelo. Si
     # no se puede aplicar tal como se propuso, la conversación sigue con él.
     if plain:
         call = pending_changes.take(confirmation)
         if call is not None:
             result = handle_change(
-                training_reader, training_writer, call, today, confirmation
+                training_reader,
+                training_writer,
+                call,
+                today,
+                confirmation,
+                joints,
             )
             if result.applied_change:
                 return ChatMessage(
@@ -107,56 +140,102 @@ def reply_to_chat(
                 )
     tools = build_tools(training_reader.get_catalog_filters())
     system_prompt = f"{SYSTEM_PROMPT} Hoy es {weekday_for(today)}."
+    catalog: list[CatalogExerciseSummary] = []
+    allowed: list[CatalogExerciseSummary] = []
+    if joints:
+        catalog = _catalog(training_reader, ())
+        allowed = _catalog(training_reader, joints)
+        system_prompt += (
+            f" El usuario evita estas articulaciones: {', '.join(joints)}. "
+            "Únicos ejercicios admitidos para proponer o guardar:\n"
+            f"{allowed_list(allowed)}"
+        )
     conversation = [ChatMessage("system", system_prompt), *messages]
     first = chat_model.chat(conversation, tools)
-    if not first.tool_calls:
-        # Sin llamada de escritura no hay nada guardado: el texto del modelo
-        # podría afirmar lo contrario.
-        content = ASK_AGAIN if plain else first.content
-        return ChatMessage(
-            "assistant", _add_notices(content, [], confirmation)
-        )
-
     calls = first.tool_calls[:MAX_TOOL_CALLS]
-    results = []
-    write_processed = False
-    for call in calls:
-        if call.name in WRITE_TOOLS and write_processed:
-            results.append(rejected_write_result())
-            continue
-        write_processed = write_processed or call.name in WRITE_TOOLS
-        results.append(
-            call_tool(
-                training_reader, training_writer, call, today, confirmation
+    results: list[ToolResult] = []
+    content = first.content
+    if calls:
+        write_processed = False
+        for call in calls:
+            if call.name in WRITE_TOOLS and write_processed:
+                results.append(rejected_write_result())
+                continue
+            write_processed = write_processed or call.name in WRITE_TOOLS
+            results.append(
+                call_tool(
+                    training_reader,
+                    training_writer,
+                    call,
+                    today,
+                    confirmation,
+                    joints,
+                )
             )
-        )
-    final = chat_model.chat(
-        [
-            *conversation,
+        conversation += [
             ChatMessage("assistant", first.content, tool_calls=calls),
             *(
                 ChatMessage("tool", result.content, tool_name=call.name)
                 for call, result in zip(calls, results)
             ),
         ]
-    )
-    # El adaptador admite texto vacío si la respuesta trae llamadas; aquí ya
-    # no se ejecutan, así que no queda respuesta.
-    content = final.content
-    if not content.strip():
-        raise RuntimeError("El modelo devolvió una respuesta sin contenido")
-    for call, result in zip(calls, results):
-        if result.proposed_change:
-            pending_changes.remember(
-                proposal_text(result.proposed_change), call
-            )
-    if plain and not write_processed:
+        content = chat_model.chat(conversation).content
+        # El adaptador admite texto vacío si la respuesta trae llamadas; aquí
+        # ya no se ejecutan, así que no queda respuesta.
+        if not content.strip():
+            raise RuntimeError("El modelo devolvió una respuesta sin contenido")
+        for call, result in zip(calls, results):
+            if result.proposed_change:
+                pending_changes.remember(
+                    proposal_text(result.proposed_change), call
+                )
+    # Sin llamada de escritura no hay nada guardado: el texto del modelo podría
+    # afirmar lo contrario.
+    if plain and not any(call.name in WRITE_TOOLS for call in calls):
         content = ASK_AGAIN
+
+    only_saved = bool(calls) and all(c.name in READ_OR_DELETE for c in calls)
+    if joints and not only_saved and unsafe_proposal(content, allowed, catalog):
+        content = chat_model.chat(
+            [
+                *conversation,
+                ChatMessage("assistant", content),
+                ChatMessage("user", CORRECTION),
+            ]
+        ).content
+        if not content.strip() or unsafe_proposal(content, allowed, catalog):
+            content = f"{FALLBACK}\n{allowed_list(allowed)}"
+
     # El modelo puede copiar el aviso de una respuesta anterior del historial.
     avoided = any(result.avoids_joints for result in results)
-    if avoided and PROFESSIONAL_NOTICE not in content:
+    if joints and (
+        avoided
+        or _just_declared(messages)
+        or proposes_exercises(content, catalog)
+    ):
+        content = content.replace(PROFESSIONAL_NOTICE, "").strip()
+        content = f"{PROFESSIONAL_NOTICE}\n\n{content}"
+    elif avoided and PROFESSIONAL_NOTICE not in content:
         content = f"{content}\n\n{PROFESSIONAL_NOTICE}"
     return ChatMessage("assistant", _add_notices(content, results, confirmation))
+
+
+def _catalog(
+    training_reader: TrainingReader, excluded_joints: Sequence[str]
+) -> list[CatalogExerciseSummary]:
+    return training_reader.get_catalog_exercises(
+        muscle_group=None,
+        equipment=None,
+        level=None,
+        excluded_joints=excluded_joints,
+    )
+
+
+def _just_declared(messages: Sequence[ChatMessage]) -> bool:
+    if not messages or messages[-1].role != "user":
+        return False
+    previous = messages[-2].content if len(messages) > 1 else ""
+    return bool(joints_in_message(messages[-1].content, previous))
 
 
 def _add_notices(

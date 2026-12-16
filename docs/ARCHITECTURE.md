@@ -35,6 +35,7 @@ src-server/app/
   services/               aplicación: casos de uso
     chat_tools.py         funciones del agente
     routine_changes.py    cambios de rutinas con confirmación
+    joint_safety.py       articulaciones a evitar y comprobación de propuestas
     data_model/           dataclasses de la conversación, de las lecturas y del consumo
     model/                puertos del modelo, de lectura, de escritura y del consumo (`UsageStore`), `MeteredChatModel`, que suma los tokens de cada llamada al modelo, `PendingChanges`, que recuerda en memoria los cambios propuestos sin confirmar, y excepciones
     tests/

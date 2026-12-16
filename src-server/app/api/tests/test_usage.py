@@ -158,10 +158,10 @@ def test_chat_still_replies_when_usage_cannot_be_saved(tmp_path, caplog):
     client = TestClient(app, raise_server_exceptions=False)
 
     with caplog.at_level(logging.WARNING):
-        response = post(client)
+        response = post(client, messages=[{"role": "user", "content": "hola"}])
 
     assert response.status_code == 200
-    assert response.json()["message"]["content"] == "respuesta"
+    assert response.json()["message"]["content"].endswith("respuesta")
     assert SECRET_TEXT not in caplog.text
 
 
@@ -208,7 +208,7 @@ def test_failure_saving_usage_logs_only_the_error_type(
         response = post(client, chat_id=CHAT_ID)
 
     assert response.status_code == 200
-    assert response.json()["message"]["content"] == "respuesta"
+    assert response.json()["message"]["content"].endswith("respuesta")
     warnings = [r for r in caplog.records if r.levelno == logging.WARNING]
     assert len(warnings) == 1
     assert "OperationalError" in warnings[0].getMessage()

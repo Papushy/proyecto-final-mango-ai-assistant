@@ -15,8 +15,15 @@ from app.api.dependencies import (
     get_training_writer,
     get_usage_store,
 )
-from app.api.model.chat import ChatRequest, ChatResponse, MessageIn, MessageOut
+from app.api.model.chat import (
+    ChatRequest,
+    ChatResponse,
+    FlowOut,
+    MessageIn,
+    MessageOut,
+)
 from app.services.chat import reply_to_chat
+from app.services.data_model.chat_flow import ChatFlow
 from app.services.data_model.chat_message import ChatMessage
 from app.services.model.chat_model import ChatModel
 from app.services.model.metered_chat_model import MeteredChatModel
@@ -39,6 +46,7 @@ router = APIRouter()
 @router.post(
     "/chat",
     response_model=ChatResponse,
+    response_model_exclude_none=True,
     responses={422: {"description": "Petición no válida o límite de mensajes."}},
 )
 def chat(
@@ -65,6 +73,9 @@ def chat(
         ChatMessage(message.role, message.content) for message in body.messages
     ]
     chat_id = body.chat_id or uuid4()
+    open_flow = (
+        ChatFlow(body.flow.intent, "text", body.flow.day) if body.flow else None
+    )
     metered_model = MeteredChatModel(chat_model)
     try:
         reply = reply_to_chat(
@@ -74,6 +85,8 @@ def chat(
             messages,
             today,
             pending_changes,
+            detect_intent=open_flow is None,
+            flow=open_flow,
         )
     except ModelUnavailableError as error:
         raise HTTPException(
@@ -101,6 +114,14 @@ def chat(
     return ChatResponse(
         message=MessageOut(role=reply.role, content=reply.content),
         chat_id=chat_id,
+        flow=None
+        if reply.flow is None
+        else FlowOut(
+            intent=reply.flow.intent,
+            step=reply.flow.step,
+            day=reply.flow.day,
+            days=list(reply.flow.days),
+        ),
     )
 
 

@@ -7,7 +7,15 @@ export type ChatMessage = {
   content: string;
 };
 
-export type ChatReply = ChatMessage;
+export type ChatFlow = {
+  intent: "recommend" | "modify" | "delete" | "adapt";
+  /** "confirm": solo botones. "text": el flujo sigue por escrito. */
+  step: "confirm" | "text";
+  day?: string;
+  days?: string[];
+};
+
+export type ChatReply = ChatMessage & { flow?: ChatFlow };
 
 export const CONVERSATION_LIMIT_CODE = "conversation_limit";
 
@@ -28,6 +36,7 @@ type ChatResponseBody = {
     role?: string;
     content?: string;
   };
+  flow?: ChatFlow;
 };
 
 function detailFromBody(body: unknown): string | undefined {
@@ -117,6 +126,7 @@ export async function sendChatMessage(
   messages: ChatMessage[],
   fetchImpl: typeof fetch = fetch,
   timeoutMs = 120_000,
+  flow?: Pick<ChatFlow, "intent" | "day">,
 ): Promise<ChatReply> {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), timeoutMs);
@@ -124,7 +134,7 @@ export async function sendChatMessage(
     const response = await fetchImpl(chatEndpoint(baseUrl), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ messages }),
+      body: JSON.stringify({ messages, flow }),
       signal: controller.signal,
     });
 
@@ -151,7 +161,7 @@ export async function sendChatMessage(
       } satisfies ChatRequestError;
     }
 
-    return { role: "assistant", content };
+    return { role: "assistant", content, flow: parsed.flow };
   } catch (error) {
     if (error && typeof error === "object" && "userMessage" in error) {
       throw error;

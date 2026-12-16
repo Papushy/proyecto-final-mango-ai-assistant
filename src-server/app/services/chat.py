@@ -7,6 +7,8 @@ from app.services.chat_tools import (
     call_tool,
     weekday_for,
 )
+from app.services.chat_flows import detect_flow, flow_prompt
+from app.services.data_model.chat_flow import ChatFlow
 from app.services.data_model.chat_message import ChatMessage
 from app.services.data_model.model_reply import ToolResult
 from app.services.data_model.training import CatalogExerciseSummary
@@ -114,6 +116,8 @@ def reply_to_chat(
     messages: Sequence[ChatMessage],
     today: date,
     pending_changes: PendingChanges,
+    detect_intent: bool = False,
+    flow: ChatFlow | None = None,
 ) -> ChatMessage:
     confirmation = confirmation_for(messages)
     plain = confirmation is not None and is_plain_confirmation(
@@ -138,6 +142,17 @@ def reply_to_chat(
                     "assistant",
                     f"{APPLIED_PREFIX}\n{result.applied_change}",
                 )
+    # Una respuesta a una propuesta sigue con ella, no abre un flujo.
+    if detect_intent and confirmation is None:
+        opened = detect_flow(chat_model, training_reader, messages, today)
+        if opened is not None:
+            if joints and _just_declared(messages):
+                return ChatMessage(
+                    "assistant",
+                    f"{PROFESSIONAL_NOTICE}\n\n{opened.content}",
+                    flow=opened.flow,
+                )
+            return opened
     tools = build_tools(training_reader.get_catalog_filters())
     system_prompt = f"{SYSTEM_PROMPT} Hoy es {weekday_for(today)}."
     catalog: list[CatalogExerciseSummary] = []
@@ -150,6 +165,8 @@ def reply_to_chat(
             "Únicos ejercicios admitidos para proponer o guardar:\n"
             f"{allowed_list(allowed)}"
         )
+    if flow is not None:
+        system_prompt += f" {flow_prompt(flow)}"
     conversation = [ChatMessage("system", system_prompt), *messages]
     first = chat_model.chat(conversation, tools)
     calls = first.tool_calls[:MAX_TOOL_CALLS]
@@ -217,7 +234,13 @@ def reply_to_chat(
         content = f"{PROFESSIONAL_NOTICE}\n\n{content}"
     elif avoided and PROFESSIONAL_NOTICE not in content:
         content = f"{content}\n\n{PROFESSIONAL_NOTICE}"
-    return ChatMessage("assistant", _add_notices(content, results, confirmation))
+    # El flujo sigue por escrito hasta que se guarda un cambio.
+    applied = any(result.applied_change for result in results)
+    return ChatMessage(
+        "assistant",
+        _add_notices(content, results, confirmation),
+        flow=None if flow is None or applied else ChatFlow(flow.intent, "text", flow.day),
+    )
 
 
 def _catalog(

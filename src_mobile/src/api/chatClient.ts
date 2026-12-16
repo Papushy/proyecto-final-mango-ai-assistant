@@ -1,4 +1,6 @@
+import type { RecommendationForm } from "../lib/recommendation";
 import { normalizeBaseUrl } from "../lib/serverConfig";
+import type { Routine } from "./routinesClient";
 
 export type ChatRole = "user" | "assistant";
 
@@ -10,10 +12,10 @@ export type ChatMessage = {
 export type ChatFlow = {
   intent: "recommend" | "modify" | "delete" | "adapt";
   /**
-   * "confirm": solo botones. "text": el flujo sigue por escrito.
+   * "confirm": botones. "form": formulario. "popup": sí o no. "text": escrito.
    * "review": Sí o No al primer cambio de `changes`.
    */
-  step: "confirm" | "text" | "review";
+  step: "confirm" | "form" | "text" | "popup" | "review";
   day?: string;
   days?: string[];
   changes?: RoutineChange[];
@@ -46,6 +48,7 @@ type ChatResponseBody = {
     content?: string;
   };
   flow?: ChatFlow;
+  routine?: Routine | null;
 };
 
 function detailFromBody(body: unknown): string | undefined {
@@ -130,44 +133,12 @@ export function chatEndpoint(baseUrl: string): string {
   return `${normalizeBaseUrl(baseUrl)}/chat`;
 }
 
-export async function sendChatMessage(
-  baseUrl: string,
-  messages: ChatMessage[],
-  fetchImpl: typeof fetch = fetch,
-  timeoutMs = 120_000,
-  flow?: Pick<ChatFlow, "intent" | "day">,
-): Promise<ChatReply> {
-  return postChat(
-    chatEndpoint(baseUrl),
-    { messages, flow },
-    fetchImpl,
-    timeoutMs,
-  );
-}
-
-/** Responde Sí o No al primer cambio pendiente del flujo. */
-export async function sendChangeDecision(
-  baseUrl: string,
-  flow: ChatFlow,
-  accept: boolean,
-  fetchImpl: typeof fetch = fetch,
-  timeoutMs = 30_000,
-): Promise<ChatReply> {
-  const { intent, day, changes } = flow;
-  return postChat(
-    `${chatEndpoint(baseUrl)}/changes`,
-    { intent, day, accept, changes },
-    fetchImpl,
-    timeoutMs,
-  );
-}
-
 async function postChat(
   url: string,
-  payload: object,
+  payload: unknown,
   fetchImpl: typeof fetch,
   timeoutMs: number,
-): Promise<ChatReply> {
+): Promise<ChatResponseBody & { content: string }> {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -201,7 +172,7 @@ async function postChat(
       } satisfies ChatRequestError;
     }
 
-    return { role: "assistant", content, flow: parsed.flow };
+    return { ...parsed, content };
   } catch (error) {
     if (error && typeof error === "object" && "userMessage" in error) {
       throw error;
@@ -218,4 +189,55 @@ async function postChat(
   } finally {
     clearTimeout(timeout);
   }
+}
+
+export async function sendChatMessage(
+  baseUrl: string,
+  messages: ChatMessage[],
+  fetchImpl: typeof fetch = fetch,
+  timeoutMs = 120_000,
+  flow?: Pick<ChatFlow, "intent" | "day">,
+): Promise<ChatReply> {
+  const reply = await postChat(
+    chatEndpoint(baseUrl),
+    { messages, flow },
+    fetchImpl,
+    timeoutMs,
+  );
+  return { role: "assistant", content: reply.content, flow: reply.flow };
+}
+
+/** Responde Sí o No al primer cambio pendiente del flujo. */
+export async function sendChangeDecision(
+  baseUrl: string,
+  flow: ChatFlow,
+  accept: boolean,
+  fetchImpl: typeof fetch = fetch,
+  timeoutMs = 30_000,
+): Promise<ChatReply> {
+  const { intent, day, changes } = flow;
+  const reply = await postChat(
+    `${chatEndpoint(baseUrl)}/changes`,
+    { intent, day, accept, changes },
+    fetchImpl,
+    timeoutMs,
+  );
+  return { role: "assistant", content: reply.content, flow: reply.flow };
+}
+
+export async function requestRecommendation(
+  baseUrl: string,
+  messages: ChatMessage[],
+  form: RecommendationForm,
+  previous: string[] = [],
+  fetchImpl: typeof fetch = fetch,
+  timeoutMs = 120_000,
+): Promise<{ content: string; routine: Routine | null }> {
+  const reply = await postChat(
+    `${chatEndpoint(baseUrl)}/recommendation`,
+    { ...form, messages, previous },
+    fetchImpl,
+    timeoutMs,
+  );
+  return { content: reply.content, routine: reply.routine ?? null };
 }

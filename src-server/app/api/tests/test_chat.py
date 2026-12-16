@@ -1169,7 +1169,7 @@ def test_chat_returns_and_accepts_the_open_flow(database_path, detects_intent):
 
     assert first.json()["flow"] == {
         "intent": "recommend",
-        "step": "confirm",
+        "step": "form",
         "days": [],
     }
     assert second.json()["flow"]["step"] == "text"
@@ -1181,3 +1181,34 @@ def test_chat_rejects_an_unknown_flow(client):
     )
 
     assert response.status_code == 422
+
+
+RECOMMENDATION = {
+    "day": "lunes",
+    "objective": "fuerza",
+    "equipment": ["peso_corporal"],
+    "level": "principiante",
+    "muscle_groups": ["pecho"],
+}
+
+
+def test_recommendation_returns_a_routine_without_saving_it(database_path):
+    model = ScriptedChatModel(ModelReply("sin llamada"))
+    client = tool_client(model, database_path)
+
+    response = client.post("/chat/recommendation", json=RECOMMENDATION)
+
+    assert response.status_code == 200
+    routine = response.json()["routine"]
+    assert routine["weekday"] == "lunes"
+    assert routine["exercises"]
+    assert stored_routines(database_path) == ([], [])
+
+
+def test_recommendation_rejects_bad_data_without_repeating_it(client):
+    body = {**RECOMMENDATION, "injured_joints": ["hueso-secreto"]}
+
+    response = client.post("/chat/recommendation", json=body)
+
+    assert response.status_code == 422
+    assert "hueso-secreto" not in response.text

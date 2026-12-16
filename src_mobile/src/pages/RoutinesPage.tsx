@@ -16,9 +16,14 @@ import {
 
 type RoutinesPageProps = {
   serverConfigVersion?: number;
+  /** Cambia cuando las rutinas se modifican desde otra pantalla. */
+  routinesVersion?: number;
 };
 
-export function RoutinesPage({ serverConfigVersion = 0 }: RoutinesPageProps) {
+export function RoutinesPage({
+  serverConfigVersion = 0,
+  routinesVersion = 0,
+}: RoutinesPageProps) {
   const [routines, setRoutines] = useState<Routine[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -66,7 +71,7 @@ export function RoutinesPage({ serverConfigVersion = 0 }: RoutinesPageProps) {
 
   useEffect(() => {
     void loadRoutines();
-  }, [loadRoutines, serverConfigVersion]);
+  }, [loadRoutines, serverConfigVersion, routinesVersion]);
 
   async function handleMutationDone() {
     await loadRoutines();

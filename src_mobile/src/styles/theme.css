@@ -632,7 +632,45 @@ input {
   border-left: 4px solid var(--mango-primary);
 }
 
+.popup {
+  max-width: min(22rem, calc(100vw - 2rem));
+  padding: 1.25rem;
+  border-radius: 1rem;
+  border: 1px solid var(--mango-border);
+  background: var(--mango-surface-elevated);
+  color: var(--mango-text);
+}
+
+.popup::backdrop {
+  background: rgb(0 0 0 / 70%);
+}
+
+.popup__question {
+  margin: 0 0 1rem;
+  white-space: pre-line;
+}
+
 .chat-flow__title {
   margin: 0 0 0.5rem;
   font-weight: 600;
+}
+
+.chat-flow__fields {
+  display: grid;
+  gap: 0.6rem;
+  margin-top: 0.6rem;
+}
+
+.multi-select__options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.25rem 0.75rem;
+  padding: 0.5rem 0.25rem 0;
+}
+
+.multi-select__option {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2rem;
 }

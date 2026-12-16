@@ -36,7 +36,7 @@ src-server/app/
     chat_tools.py         funciones del agente
     routine_changes.py    cambios de rutinas con confirmación
     data_model/           dataclasses de la conversación, de las lecturas y del consumo
-    model/                puertos del modelo, de lectura, de escritura y del consumo (`UsageStore`), `MeteredChatModel`, que suma los tokens de cada llamada al modelo, y excepciones
+    model/                puertos del modelo, de lectura, de escritura y del consumo (`UsageStore`), `MeteredChatModel`, que suma los tokens de cada llamada al modelo, `PendingChanges`, que recuerda en memoria los cambios propuestos sin confirmar, y excepciones
     tests/
   llm/                    infraestructura del modelo
     model/                adaptador de Ollama

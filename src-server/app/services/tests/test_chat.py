@@ -8,6 +8,7 @@ from app.database.sqlite.initialize import initialize_database
 from app.database.model.sqlite_training_writer import SqliteTrainingWriter
 from app.services.chat import (
     APPLIED_PREFIX,
+    ASK_AGAIN,
     MAX_TOOL_CALLS,
     NOTHING_SAVED,
     PROFESSIONAL_NOTICE,
@@ -27,6 +28,7 @@ from app.services.routine_changes import (
     WRITE_TOOLS,
 )
 from app.services.model.errors import ModelNotFoundError, ModelUnavailableError
+from app.services.model.pending_changes import PendingChanges
 
 
 class FakeChatModel:
@@ -67,7 +69,7 @@ def writer(database_path):
 
 
 def ask(model, reader, writer, text="hola"):
-    return reply_to_chat(model, reader, writer, [ChatMessage("user", text)], TODAY)
+    return reply_to_chat(model, reader, writer, [ChatMessage("user", text)], TODAY, PendingChanges())
 
 
 def catalog_call(**arguments):
@@ -86,7 +88,7 @@ def test_reply_puts_system_prompt_before_history(reader, writer):
     ]
     model = FakeChatModel()
 
-    reply = reply_to_chat(model, reader, writer, history, TODAY)
+    reply = reply_to_chat(model, reader, writer, history, TODAY, PendingChanges())
 
     assert SYSTEM_PROMPT.strip()
     system = ChatMessage("system", f"{SYSTEM_PROMPT} Hoy es lunes.")
@@ -280,7 +282,7 @@ def test_applied_change_appends_saved_notice(reader, writer):
     description = proposed_description(reader, writer, save_call())
     model = FakeChatModel(ModelReply("", (save_call(),)), ModelReply("Hecho."))
 
-    reply = reply_to_chat(model, reader, writer, confirm(description), TODAY)
+    reply = reply_to_chat(model, reader, writer, confirm(description), TODAY, PendingChanges())
 
     assert reply.content == f"Hecho.\n\n{APPLIED_PREFIX}\n{description}"
     assert PROPOSAL_PREFIX not in reply.content
@@ -294,9 +296,9 @@ def test_confirmation_without_write_appends_nothing_saved(reader, writer):
     description = proposed_description(reader, writer, save_call())
     model = FakeChatModel(ModelReply("Perfecto, ya está."))
 
-    reply = reply_to_chat(model, reader, writer, confirm(description), TODAY)
+    reply = reply_to_chat(model, reader, writer, confirm(description), TODAY, PendingChanges())
 
-    assert reply.content == f"Perfecto, ya está.\n\n{NOTHING_SAVED}"
+    assert reply.content == ASK_AGAIN
     assert reader.get_routine_for_weekday("lunes") is None
 
 
@@ -304,9 +306,9 @@ def test_confirmation_with_read_call_only_says_nothing_saved(reader, writer):
     description = proposed_description(reader, writer, save_call())
     model = FakeChatModel(ModelReply("", (routine_call(),)), ModelReply("Mira."))
 
-    reply = reply_to_chat(model, reader, writer, confirm(description), TODAY)
+    reply = reply_to_chat(model, reader, writer, confirm(description), TODAY, PendingChanges())
 
-    assert reply.content == f"Mira.\n\n{NOTHING_SAVED}"
+    assert reply.content == ASK_AGAIN
 
 
 def test_message_that_is_not_a_confirmation_never_says_nothing_saved(
@@ -316,7 +318,7 @@ def test_message_that_is_not_a_confirmation_never_says_nothing_saved(
     history = confirm(description)[:-1] + [ChatMessage("user", "no")]
     model = FakeChatModel(ModelReply("", (save_call(),)), ModelReply("Vale."))
 
-    reply = reply_to_chat(model, reader, writer, history, TODAY)
+    reply = reply_to_chat(model, reader, writer, history, TODAY, PendingChanges())
 
     assert NOTHING_SAVED not in reply.content
     assert PROPOSAL_PREFIX in reply.content
@@ -334,7 +336,7 @@ def test_rejection_does_not_delete_the_exercise(reader, writer, database_path):
         ModelReply("", (delete_exercise_call(),)), ModelReply("Entendido.")
     )
 
-    reply_to_chat(model, reader, writer, history, TODAY)
+    reply_to_chat(model, reader, writer, history, TODAY, PendingChanges())
 
     assert len(reader.get_routine_for_weekday("lunes").exercises) == 1
 
@@ -345,7 +347,7 @@ def test_confirmation_for_another_change_is_proposed_not_written(reader, writer)
         ModelReply("", (save_call(name="Otra"),)), ModelReply("Hecho.")
     )
 
-    reply = reply_to_chat(model, reader, writer, confirm(description), TODAY)
+    reply = reply_to_chat(model, reader, writer, confirm(description), TODAY, PendingChanges())
 
     assert reader.get_routine_for_weekday("lunes") is None
     assert PROPOSAL_PREFIX in reply.content and "Otra" in reply.content
@@ -370,7 +372,7 @@ def test_second_write_call_is_not_written_after_confirmation(reader, writer):
     calls = (save_call(day="lunes"), save_call(day="martes", name="Otra"))
     model = FakeChatModel(ModelReply("", calls), ModelReply("final"))
 
-    reply_to_chat(model, reader, writer, confirm(description), TODAY)
+    reply_to_chat(model, reader, writer, confirm(description), TODAY, PendingChanges())
 
     assert reader.get_routine_for_weekday("lunes") is not None
     assert reader.get_routine_for_weekday("martes") is None
@@ -394,7 +396,7 @@ def test_store_error_after_confirmation_says_nothing_saved(reader, writer):
     writer.save_routine(RoutineDetail("lunes", "Otra", ()), replace=False)
     model = FakeChatModel(ModelReply("", (save_call(),)), ModelReply("final"))
 
-    reply = reply_to_chat(model, reader, writer, confirm(description), TODAY)
+    reply = reply_to_chat(model, reader, writer, confirm(description), TODAY, PendingChanges())
 
     assert NOTHING_SAVED in reply.content
     assert APPLIED_PREFIX not in reply.content
@@ -417,7 +419,7 @@ def test_model_copying_the_saved_notice_is_not_repeated(reader, writer):
     copied = f"Listo.\n\n{APPLIED_PREFIX}\n{description}"
     model = FakeChatModel(ModelReply("", (save_call(),)), ModelReply(copied))
 
-    reply = reply_to_chat(model, reader, writer, confirm(description), TODAY)
+    reply = reply_to_chat(model, reader, writer, confirm(description), TODAY, PendingChanges())
 
     assert reply.content == copied
 
@@ -426,7 +428,7 @@ def test_nothing_saved_notice_is_not_repeated_if_copied(reader, writer):
     description = proposed_description(reader, writer, save_call())
     model = FakeChatModel(ModelReply(f"Ok. {NOTHING_SAVED}"))
 
-    reply = reply_to_chat(model, reader, writer, confirm(description), TODAY)
+    reply = reply_to_chat(model, reader, writer, confirm(description), TODAY, PendingChanges())
 
     assert reply.content.count(NOTHING_SAVED) == 1
 
@@ -496,7 +498,7 @@ def test_confirmation_to_saved_notice_does_not_write_again(reader, writer):
     ]
     model = FakeChatModel(ModelReply("", (save_call(),)), ModelReply("De nada."))
 
-    reply = reply_to_chat(model, reader, writer, history, TODAY)
+    reply = reply_to_chat(model, reader, writer, history, TODAY, PendingChanges())
 
     assert reader.get_routine_for_weekday("lunes") is None
     assert PROPOSAL_PREFIX in reply.content and description in reply.content
@@ -516,7 +518,7 @@ def test_confirmation_to_saved_notice_keeps_a_single_exercise(reader, writer):
     description = proposed_description(reader, writer, call)
     writer_model = FakeChatModel(ModelReply("", (call,)), ModelReply("Hecho."))
     reply_to_chat(
-        writer_model, reader, writer, confirm(description), TODAY
+        writer_model, reader, writer, confirm(description), TODAY, PendingChanges()
     )
     history = [
         ChatMessage("user", "añade fondos"),
@@ -525,7 +527,7 @@ def test_confirmation_to_saved_notice_keeps_a_single_exercise(reader, writer):
     ]
     model = FakeChatModel(ModelReply("", (call,)), ModelReply("De nada."))
 
-    reply = reply_to_chat(model, reader, writer, history, TODAY)
+    reply = reply_to_chat(model, reader, writer, history, TODAY, PendingChanges())
 
     names = [e.name for e in reader.get_routine_for_weekday("lunes").exercises]
     assert names.count("Fondos") == 1
@@ -547,7 +549,7 @@ def test_confirmation_without_proposal_never_says_nothing_saved(
     ]
     model = FakeChatModel(ModelReply("Entendido."))
 
-    reply = reply_to_chat(model, reader, writer, history, TODAY)
+    reply = reply_to_chat(model, reader, writer, history, TODAY, PendingChanges())
 
     assert reply.content == "Entendido."
     assert NOTHING_SAVED not in reply.content
@@ -566,7 +568,7 @@ def test_question_after_delete_proposal_does_not_delete(reader, writer):
         ModelReply("", (delete_exercise_call(),)), ModelReply("Sí se puede.")
     )
 
-    reply = reply_to_chat(model, reader, writer, history, TODAY)
+    reply = reply_to_chat(model, reader, writer, history, TODAY, PendingChanges())
 
     assert len(reader.get_routine_for_weekday("lunes").exercises) == 1
     assert NOTHING_SAVED not in reply.content
@@ -592,7 +594,7 @@ def test_model_copy_with_other_spacing_is_not_repeated(reader, writer):
     ]
     confirm_model = FakeChatModel(ModelReply("", (save_call(),)), ModelReply("Hecho."))
 
-    confirmed = reply_to_chat(confirm_model, reader, writer, history, TODAY)
+    confirmed = reply_to_chat(confirm_model, reader, writer, history, TODAY, PendingChanges())
 
     assert reader.get_routine_for_weekday("lunes").name == "Empuje"
     assert APPLIED_PREFIX in confirmed.content
@@ -617,7 +619,7 @@ def test_model_copy_with_other_case_gets_the_server_proposal(reader, writer):
     ]
     confirm_model = FakeChatModel(ModelReply("", (save_call(),)), ModelReply("Hecho."))
 
-    reply_to_chat(confirm_model, reader, writer, history, TODAY)
+    reply_to_chat(confirm_model, reader, writer, history, TODAY, PendingChanges())
 
     assert reader.get_routine_for_weekday("lunes").name == "Empuje"
 
@@ -637,11 +639,11 @@ def test_resent_exercise_confirmation_does_not_save_twice(reader, writer):
 
     first = reply_to_chat(
         FakeChatModel(ModelReply("", (call,)), ModelReply("Hecho.")),
-        reader, writer, history, TODAY,
+        reader, writer, history, TODAY, PendingChanges(),
     )
     second = reply_to_chat(
         FakeChatModel(ModelReply("", (call,)), ModelReply("Hecho.")),
-        reader, writer, history, TODAY,
+        reader, writer, history, TODAY, PendingChanges(),
     )
 
     assert APPLIED_PREFIX in first.content
@@ -650,3 +652,86 @@ def test_resent_exercise_confirmation_does_not_save_twice(reader, writer):
     assert APPLIED_PREFIX not in second.content
     assert PROPOSAL_PREFIX in second.content
     assert "ejercicio 3 de la rutina" in second.content
+
+
+def propose(reader, writer, pending, call):
+    """Primer turno: el modelo llama a la función y el servidor propone."""
+    model = FakeChatModel(ModelReply("", (call,)), ModelReply("Revísalo."))
+    request = ChatMessage("user", "guárdala")
+    reply = reply_to_chat(model, reader, writer, [request], TODAY, pending)
+    return [request, reply]
+
+
+@pytest.mark.parametrize("answer", ["sí", "Sí, guárdala.", "vale, gracias"])
+def test_plain_confirmation_saves_without_the_model(reader, writer, answer):
+    pending = PendingChanges()
+    history = propose(reader, writer, pending, save_call())
+    model = FakeChatModel(error=ModelUnavailableError())
+
+    reply = reply_to_chat(
+        model,
+        reader,
+        writer,
+        [*history, ChatMessage("user", answer)],
+        TODAY,
+        pending,
+    )
+
+    assert model.calls == []
+    assert reply.content.startswith(APPLIED_PREFIX)
+    assert NOTHING_SAVED not in reply.content
+    assert len(reader.get_routines()) == 1
+
+
+def test_confirmation_with_more_requests_goes_to_the_model(reader, writer):
+    pending = PendingChanges()
+    history = propose(reader, writer, pending, save_call())
+    model = FakeChatModel(ModelReply("¿Cuántas series?"))
+
+    reply = reply_to_chat(
+        model,
+        reader,
+        writer,
+        [*history, ChatMessage("user", "sí, pero con más series")],
+        TODAY,
+        pending,
+    )
+
+    assert len(model.calls) == 1
+    assert reply.content.startswith("¿Cuántas series?")
+    assert reader.get_routines() == []
+
+
+def test_pending_change_is_applied_only_once(reader, writer):
+    pending = PendingChanges()
+    history = propose(reader, writer, pending, save_call())
+    confirmed = [*history, ChatMessage("user", "sí")]
+    reply_to_chat(FakeChatModel(), reader, writer, confirmed, TODAY, pending)
+    model = FakeChatModel(ModelReply("Ya está guardada."))
+
+    reply = reply_to_chat(model, reader, writer, confirmed, TODAY, pending)
+
+    assert reply.content == ASK_AGAIN
+    assert len(reader.get_routines()) == 1
+
+
+def test_pending_change_is_not_applied_if_the_day_got_taken(reader, writer):
+    pending = PendingChanges()
+    history = propose(reader, writer, pending, save_call())
+    other = RoutineDetail(
+        "lunes", "Otra", (RoutineExercise("Fondos", 3, 10, None),)
+    )
+    writer.save_routine(other, replace=False)
+    model = FakeChatModel(ModelReply("Ese día está ocupado."))
+
+    reply = reply_to_chat(
+        model,
+        reader,
+        writer,
+        [*history, ChatMessage("user", "sí")],
+        TODAY,
+        pending,
+    )
+
+    assert reply.content == ASK_AGAIN
+    assert [routine.name for routine in reader.get_routines()] == ["Otra"]

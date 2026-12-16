@@ -29,6 +29,7 @@ from app.services.model.errors import (
     RoutineNotFoundError,
 )
 from app.services.model.metered_chat_model import MeteredChatModel
+from app.services.model.pending_changes import PendingChanges
 from app.services.model.training_reader import TrainingReader
 from app.services.model.usage_store import UsageStore
 from app.services.model.training_writer import TrainingWriter
@@ -67,6 +68,7 @@ def test_dataclasses_and_other_classes_live_in_their_folders():
         UsageStore: "app.services.model",
         SqliteUsageStore: "app.database.model",
         MeteredChatModel: "app.services.model",
+        PendingChanges: "app.services.model",
         RoutineDayTakenError: "app.services.model",
         RoutineNotFoundError: "app.services.model",
         ExerciseNotFoundError: "app.services.model",

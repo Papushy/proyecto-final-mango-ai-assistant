@@ -9,6 +9,7 @@ from fastapi.responses import JSONResponse
 
 from app.api.dependencies import (
     get_chat_model,
+    get_pending_changes,
     get_today,
     get_training_reader,
     get_training_writer,
@@ -19,6 +20,7 @@ from app.services.chat import reply_to_chat
 from app.services.data_model.chat_message import ChatMessage
 from app.services.model.chat_model import ChatModel
 from app.services.model.metered_chat_model import MeteredChatModel
+from app.services.model.pending_changes import PendingChanges
 from app.services.model.training_reader import TrainingReader
 from app.services.model.training_writer import TrainingWriter
 from app.services.model.usage_store import UsageStore
@@ -46,6 +48,7 @@ def chat(
     training_writer: TrainingWriter = Depends(get_training_writer),
     today: date = Depends(get_today),
     usage_store: UsageStore = Depends(get_usage_store),
+    pending_changes: PendingChanges = Depends(get_pending_changes),
 ):
     if len(body.messages) > MAX_MESSAGES:
         return JSONResponse(
@@ -65,7 +68,12 @@ def chat(
     metered_model = MeteredChatModel(chat_model)
     try:
         reply = reply_to_chat(
-            metered_model, training_reader, training_writer, messages, today
+            metered_model,
+            training_reader,
+            training_writer,
+            messages,
+            today,
+            pending_changes,
         )
     except ModelUnavailableError as error:
         raise HTTPException(

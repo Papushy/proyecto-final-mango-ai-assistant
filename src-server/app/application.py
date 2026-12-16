@@ -20,6 +20,7 @@ from app.database.model.sqlite_usage_store import SqliteUsageStore
 from app.database.sqlite.initialize import DATABASE_PATH, initialize_database
 from app.llm.model.ollama_chat import OllamaChatModel
 from app.services.model.chat_model import ChatModel
+from app.services.model.pending_changes import PendingChanges
 
 OLLAMA_HOST = "http://127.0.0.1:11434"
 DEFAULT_MODEL = "qwen3.5:4b"
@@ -105,6 +106,7 @@ def create_app(
     app.state.training_writer = SqliteTrainingWriter(database_path)
     app.state.usage_store = SqliteUsageStore(database_path)
     app.state.today = today
+    app.state.pending_changes = PendingChanges()
     app.include_router(chat_router)
     app.include_router(routines_router)
     app.include_router(usage_router)

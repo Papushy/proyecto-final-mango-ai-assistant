@@ -3,6 +3,7 @@ from datetime import date
 from fastapi import Request
 
 from app.services.model.chat_model import ChatModel
+from app.services.model.pending_changes import PendingChanges
 from app.services.model.training_reader import TrainingReader
 from app.services.model.training_writer import TrainingWriter
 from app.services.model.usage_store import UsageStore
@@ -26,3 +27,7 @@ def get_today(request: Request) -> date:
 
 def get_usage_store(request: Request) -> UsageStore:
     return request.app.state.usage_store
+
+
+def get_pending_changes(request: Request) -> PendingChanges:
+    return request.app.state.pending_changes

@@ -6,9 +6,12 @@ import {
   type ChatMessage,
   type ChatRequestError,
 } from "../api/chatClient";
+import { ApiError, formatApiError } from "../api/apiError";
+import { deleteRoutine } from "../api/routinesClient";
 import { ChatConsentPanel } from "../components/ChatConsentPanel";
 import { ChatFlowPanel } from "../components/ChatFlowPanel";
 import { ChatLegalNotices } from "../components/ChatLegalNotices";
+import { DeleteRoutinePopup } from "../components/DeleteRoutinePopup";
 import {
   canSendChatMessage,
   isConsentRecordActive,
@@ -18,14 +21,18 @@ import {
   hasChatConsent,
   withdrawChatConsent,
 } from "../lib/chatConsent";
-import { exitFlow, isInputLocked } from "../lib/chatFlow";
+import { deletionResult, exitFlow, isInputLocked } from "../lib/chatFlow";
 import { getServerBaseUrl } from "../lib/serverConfig";
 
 type ConversationPageProps = {
   serverBaseUrl?: string;
+  onRoutinesChanged: () => void;
 };
 
-export function ConversationPage({ serverBaseUrl }: ConversationPageProps) {
+export function ConversationPage({
+  serverBaseUrl,
+  onRoutinesChanged,
+}: ConversationPageProps) {
   const [baseUrl, setBaseUrl] = useState(serverBaseUrl ?? "");
   const [consentActive, setConsentActive] = useState(false);
   const [consentBusy, setConsentBusy] = useState(true);
@@ -105,6 +112,32 @@ export function ConversationPage({ serverBaseUrl }: ConversationPageProps) {
     setFlow(null);
     setError(null);
     setMessages(exitFlow);
+  }
+
+  function closeDeletion(day: string, deleted: boolean) {
+    setFlow(null);
+    setError(null);
+    setMessages((current) => [...current, deletionResult(day, deleted)]);
+  }
+
+  async function handleConfirmDeletion(day: string) {
+    setError(null);
+    setSendBusy(true);
+    try {
+      await deleteRoutine(day);
+      closeDeletion(day, true);
+      onRoutinesChanged();
+    } catch (caught) {
+      // Un 404 es que ya no estaba: también queda eliminada.
+      if (caught instanceof ApiError && caught.status === 404) {
+        closeDeletion(day, true);
+        onRoutinesChanged();
+      } else {
+        setError(formatApiError(caught));
+      }
+    } finally {
+      setSendBusy(false);
+    }
   }
 
   async function handleContinueFlow(day: string) {
@@ -259,7 +292,16 @@ export function ConversationPage({ serverBaseUrl }: ConversationPageProps) {
         )}
       </div>
 
-      {flow ? (
+      {flow?.step === "popup" && flow.day ? (
+        <DeleteRoutinePopup
+          // La pregunta es el último mensaje del asistente.
+          question={messages[messages.length - 1]?.content ?? ""}
+          busy={sendBusy}
+          error={error}
+          onConfirm={() => void handleConfirmDeletion(flow.day!)}
+          onCancel={() => closeDeletion(flow.day!, false)}
+        />
+      ) : flow ? (
         <ChatFlowPanel
           key={messages.length}
           flow={flow}

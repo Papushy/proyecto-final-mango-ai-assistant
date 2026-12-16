@@ -22,7 +22,7 @@ class FlowIn(BaseModel):
 
 class FlowOut(BaseModel):
     intent: Intent
-    step: Literal["confirm", "text"]
+    step: Literal["confirm", "text", "popup"]
     day: Weekday | None
     days: list[Weekday]
 

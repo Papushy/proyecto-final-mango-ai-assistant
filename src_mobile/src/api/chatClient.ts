@@ -9,8 +9,8 @@ export type ChatMessage = {
 
 export type ChatFlow = {
   intent: "recommend" | "modify" | "delete" | "adapt";
-  /** "confirm": solo botones. "text": el flujo sigue por escrito. */
-  step: "confirm" | "text";
+  /** "confirm": solo botones. "text": sigue por escrito. "popup": sí o no. */
+  step: "confirm" | "text" | "popup";
   day?: string;
   days?: string[];
 };

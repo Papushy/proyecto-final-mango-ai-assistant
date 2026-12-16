@@ -3,7 +3,8 @@ from typing import Literal
 
 FlowIntent = Literal["recommend", "modify", "delete", "adapt"]
 # "confirm": solo botones, sin escribir. "text": el flujo sigue por escrito.
-FlowStep = Literal["confirm", "text"]
+# "popup": pregunta de sí o no; el mensaje es la pregunta.
+FlowStep = Literal["confirm", "text", "popup"]
 
 
 @dataclass(frozen=True)

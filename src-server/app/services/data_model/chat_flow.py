@@ -5,7 +5,8 @@ from typing import Any, Literal
 FlowIntent = Literal["recommend", "modify", "delete", "adapt"]
 # "confirm": solo botones, sin escribir. "text": el flujo sigue por escrito.
 # "review": se pregunta por un cambio de rutina con Sí o No.
-FlowStep = Literal["confirm", "text", "review"]
+# "offer": se enseña la rutina ajustada y se pregunta si queda fija.
+FlowStep = Literal["confirm", "text", "review", "offer"]
 
 
 @dataclass(frozen=True)

@@ -14,7 +14,9 @@ from app.services.model.pending_changes import PendingChanges
 from app.services.routine_review import (
     DISCARDED,
     FINISHED,
+    KEPT,
     NOT_APPLIED,
+    PERMANENT_QUESTION,
     QUESTION,
     SKIPPED,
     decide_change,
@@ -214,3 +216,72 @@ def test_declared_pain_keeps_the_notice_and_blocks_unsafe_changes(
 
     assert reply.content.startswith(PROFESSIONAL_NOTICE)
     assert [change.tool for change in reply.flow.changes] == ["delete_exercise"]
+
+
+def adapt(reader, *calls, text="la del lunes sin flexiones", model=None):
+    model = model or FakeChatModel(ModelReply("", calls))
+    return reply_to_chat(
+        model,
+        reader,
+        None,
+        [ChatMessage("user", text)],
+        TODAY,
+        PendingChanges(),
+        flow=ChatFlow("adapt", "text", "lunes"),
+    )
+
+
+def test_adjusted_routine_is_shown_without_saving(reader, writer):
+    reply = adapt(
+        reader,
+        delete("Flexiones"),
+        edit("Curl con barra", "Curl con barra", sets=2),
+    )
+
+    assert "Curl con barra: 2 series" in reply.content
+    assert "Flexiones" not in reply.content
+    assert reply.content.endswith(PERMANENT_QUESTION)
+    assert reply.flow.step == "offer"
+    assert names(reader) == ["Curl con barra", "Flexiones", "Remo con barra"]
+
+
+def test_rejecting_the_offer_keeps_the_routine(reader, writer):
+    offer = adapt(reader, delete("Flexiones"))
+
+    reply = answer(reader, writer, offer, False)
+
+    assert (reply.content, reply.flow) == (KEPT, None)
+    assert "Flexiones" in names(reader)
+
+
+def test_accepting_the_offer_asks_for_each_change(reader, writer):
+    offer = adapt(reader, delete("Flexiones"), delete("Curl con barra"))
+
+    first = answer(reader, writer, offer, True)
+    assert first.flow.step == "review"
+    assert len(names(reader)) == 3
+
+    second = answer(reader, writer, first, True)
+    answer(reader, writer, second, False)
+    assert names(reader) == ["Curl con barra", "Remo con barra"]
+
+
+def test_adjustment_never_renames_the_routine(reader, writer):
+    rename = ToolCall("edit_routine", {"name": "Otra"})
+    model = FakeChatModel(
+        ModelReply("", (rename,)), ModelReply("¿Qué ajusto?")
+    )
+
+    reply = adapt(reader, model=model)
+
+    assert reply.content == "¿Qué ajusto?"
+
+
+def test_adjustment_drops_exercises_loading_a_painful_joint(reader, writer):
+    model = FakeChatModel(ModelReply("no"), ModelReply("Vale"))
+
+    reply = adapt(reader, text="me duele la muñeca", model=model)
+
+    assert reply.content.startswith(PROFESSIONAL_NOTICE)
+    assert reply.flow.step == "offer"
+    assert "Flexiones" not in reply.content

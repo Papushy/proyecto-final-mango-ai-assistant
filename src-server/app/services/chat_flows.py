@@ -38,7 +38,8 @@ OPEN_FLOW_TOOL = ToolDefinition(
                     "recommend: recomendar o crear una rutina nueva. modify: "
                     "cambiar una rutina guardada de forma permanente. delete: "
                     "eliminarla. adapt: ajustarla solo para una vez, por "
-                    "ejemplo por cansancio."
+                    "ejemplo por cansancio, o pedir una rutina guardada con "
+                    "una diferencia, como sin un ejercicio."
                 ),
             },
             "day": {

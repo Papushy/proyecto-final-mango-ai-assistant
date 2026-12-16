@@ -56,3 +56,13 @@ def test_other_functions_are_rejected_without_echoing_them(database_path):
         assert response.status_code == 422
         assert "Flexiones" not in response.text
         assert len(saved_exercises(client)) == 1
+
+
+def test_accepting_an_adjustment_only_starts_the_review(database_path):
+    with client_with_routine(database_path) as client:
+        offer = {**body(True), "intent": "adapt", "step": "offer"}
+
+        response = client.post("/chat/changes", json=offer)
+
+        assert response.json()["flow"]["step"] == "review"
+        assert len(saved_exercises(client)) == 1

@@ -29,7 +29,7 @@ class ChangeItem(BaseModel):
 
 class FlowOut(BaseModel):
     intent: Intent
-    step: Literal["confirm", "text", "review"]
+    step: Literal["confirm", "text", "review", "offer"]
     day: Weekday | None
     days: list[Weekday]
     changes: list[ChangeItem] | None = None
@@ -62,8 +62,9 @@ class ChatResponse(BaseModel):
 
 
 class ChangeRequest(BaseModel):
-    # La respuesta a la pregunta por el primer cambio de la lista.
-    intent: Literal["modify"]
+    # "review": respuesta sobre el primer cambio. "offer": si el ajuste queda fijo.
+    intent: Literal["modify", "adapt"]
+    step: Literal["review", "offer"] = "review"
     day: Weekday | None = None
     accept: bool
     changes: list[ChangeItem] = Field(min_length=1, max_length=10)

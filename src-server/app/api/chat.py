@@ -135,7 +135,7 @@ def chat_change(
 ):
     flow = ChatFlow(
         body.intent,
-        "review",
+        body.step,
         body.day,
         changes=tuple(
             RoutineChange(change.tool, change.arguments)

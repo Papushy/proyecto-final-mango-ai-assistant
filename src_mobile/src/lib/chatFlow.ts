@@ -1,4 +1,5 @@
 import type { ChatFlow, ChatMessage } from "../api/chatClient";
+import { weekdayLabel } from "./weekdays";
 
 export const FLOW_TITLES: Record<ChatFlow["intent"], string> = {
   recommend: "Nueva rutina",
@@ -12,7 +13,11 @@ export const FLOW_EXIT_MESSAGE =
 
 /** Con el flujo en botones o en formulario no se puede escribir. */
 export function isInputLocked(flow: ChatFlow | null): boolean {
-  return flow?.step === "confirm" || flow?.step === "form";
+  return (
+    flow?.step === "confirm" ||
+    flow?.step === "form" ||
+    flow?.step === "popup"
+  );
 }
 
 export function canContinueFlow(flow: ChatFlow, chosenDay: string): boolean {
@@ -25,4 +30,15 @@ export function canContinueFlow(flow: ChatFlow, chosenDay: string): boolean {
  */
 export function exitFlow(messages: ChatMessage[]): ChatMessage[] {
   return [...messages, { role: "assistant", content: FLOW_EXIT_MESSAGE }];
+}
+
+/** Cierra el popup de eliminar dejando el resultado en la conversación. */
+export function deletionResult(day: string, deleted: boolean): ChatMessage {
+  const routine = `la rutina del ${weekdayLabel(day).toLowerCase()}`;
+  return {
+    role: "assistant",
+    content: deleted
+      ? `He eliminado ${routine}.`
+      : `No se ha eliminado nada: ${routine} sigue guardada.`,
+  };
 }

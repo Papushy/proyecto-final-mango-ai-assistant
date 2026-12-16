@@ -233,10 +233,10 @@ def describe_exercise(exercise: RoutineExercise) -> str:
 def describe_routine(routine: RoutineDetail) -> str:
     exercises = "".join(f"\n- {describe_exercise(e)}" for e in routine.exercises)
     return (
-        f"«{routine.name}» del {_day_label(routine.weekday)}"
+        f"«{routine.name}» del {day_label(routine.weekday)}"
         f" con estos ejercicios:{exercises}"
         if exercises
-        else f"«{routine.name}» del {_day_label(routine.weekday)} sin ejercicios"
+        else f"«{routine.name}» del {day_label(routine.weekday)} sin ejercicios"
     )
 
 
@@ -248,7 +248,7 @@ def _describe_weight(weight_kg: float | None) -> str:
     return f"{weight_kg} kg"
 
 
-def _day_label(weekday: str) -> str:
+def day_label(weekday: str) -> str:
     return _DAY_LABELS.get(weekday, weekday)
 
 
@@ -270,7 +270,7 @@ def _plan_save_routine(reader, arguments, today_weekday):
     if occupying is not None:
         if not replace:
             raise _InvalidArguments(
-                f"El {_day_label(weekday)} ya tiene la rutina "
+                f"El {day_label(weekday)} ya tiene la rutina "
                 f"«{occupying.name}». No propongas nada: pregunta al usuario "
                 "si quiere reemplazarla (vuelve a llamar con replace "
                 "verdadero) o elegir otro día"
@@ -292,14 +292,14 @@ def _plan_edit_routine(reader, arguments, today_weekday):
         occupying = _routine_at(routines, new_weekday)
         if occupying is not None:
             raise _InvalidArguments(
-                f"El {_day_label(new_weekday)} ya tiene la rutina "
+                f"El {day_label(new_weekday)} ya tiene la rutina "
                 f"«{occupying.name}». No propongas nada: pregunta al usuario "
                 "qué hacer"
             )
     description = (
-        f"Editar la rutina «{routine.name}» del {_day_label(routine.weekday)}"
-        f"\nAntes: «{routine.name}», {_day_label(routine.weekday)}"
-        f"\nDespués: «{name}», {_day_label(new_weekday)}"
+        f"Editar la rutina «{routine.name}» del {day_label(routine.weekday)}"
+        f"\nAntes: «{routine.name}», {day_label(routine.weekday)}"
+        f"\nDespués: «{name}», {day_label(new_weekday)}"
     )
     return description, lambda writer: writer.edit_routine(
         routine.weekday, name=name, new_weekday=new_weekday
@@ -317,7 +317,7 @@ def _plan_save_exercise(reader, arguments, today_weekday):
     exercise = _parse_exercise(arguments)
     description = (
         f"Guardar al final de la rutina «{routine.name}» del "
-        f"{_day_label(routine.weekday)} el ejercicio "
+        f"{day_label(routine.weekday)} el ejercicio "
         f"{describe_exercise(exercise)}, que será el ejercicio "
         f"{len(routine.exercises) + 1} de la rutina"
     )
@@ -332,7 +332,7 @@ def _plan_edit_exercise(reader, arguments, today_weekday):
     exercise = _parse_exercise(arguments)
     description = (
         f"Editar un ejercicio de la rutina «{routine.name}» del "
-        f"{_day_label(routine.weekday)}"
+        f"{day_label(routine.weekday)}"
         f"\nAntes: {describe_exercise(current)}"
         f"\nDespués: {describe_exercise(exercise)}"
     )
@@ -346,7 +346,7 @@ def _plan_delete_exercise(reader, arguments, today_weekday):
     position, current = _locate_exercise(routine, arguments)
     description = (
         f"Eliminar de la rutina «{routine.name}» del "
-        f"{_day_label(routine.weekday)} el ejercicio "
+        f"{day_label(routine.weekday)} el ejercicio "
         f"{describe_exercise(current)}"
     )
     return description, lambda writer: writer.delete_exercise(
@@ -443,7 +443,7 @@ def _locate_exercise(
 def _list_routines(routines: Sequence[RoutineDetail]) -> str:
     if not routines:
         return "ninguna"
-    return ", ".join(f"{_day_label(r.weekday)}: «{r.name}»" for r in routines)
+    return ", ".join(f"{day_label(r.weekday)}: «{r.name}»" for r in routines)
 
 
 def _parse_day(

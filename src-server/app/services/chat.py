@@ -7,7 +7,7 @@ from app.services.chat_tools import (
     call_tool,
     weekday_for,
 )
-from app.services.chat_flows import detect_flow, flow_prompt
+from app.services.chat_flows import ask_deletion, detect_flow, flow_prompt
 from app.services.data_model.chat_flow import ChatFlow
 from app.services.data_model.chat_message import ChatMessage
 from app.services.data_model.model_reply import ToolResult
@@ -124,6 +124,11 @@ def reply_to_chat(
         messages[-1].content
     )
     joints = joints_to_avoid(messages)
+    # Eliminar una rutina se decide con botones: el modelo no interviene.
+    if flow is not None and flow.intent == "delete" and flow.day:
+        return _with_notice(
+            ask_deletion(training_reader, flow.day), joints, messages
+        )
     # Un «sí» sin más aplica el cambio recordado sin depender del modelo. Si
     # no se puede aplicar tal como se propuso, la conversación sigue con él.
     if plain:
@@ -146,13 +151,7 @@ def reply_to_chat(
     if detect_intent and confirmation is None:
         opened = detect_flow(chat_model, training_reader, messages, today)
         if opened is not None:
-            if joints and _just_declared(messages):
-                return ChatMessage(
-                    "assistant",
-                    f"{PROFESSIONAL_NOTICE}\n\n{opened.content}",
-                    flow=opened.flow,
-                )
-            return opened
+            return _with_notice(opened, joints, messages)
     tools = build_tools(training_reader.get_catalog_filters())
     system_prompt = f"{SYSTEM_PROMPT} Hoy es {weekday_for(today)}."
     catalog: list[CatalogExerciseSummary] = []
@@ -240,6 +239,21 @@ def reply_to_chat(
         "assistant",
         _add_notices(content, results, confirmation),
         flow=None if flow is None or applied else ChatFlow(flow.intent, "text", flow.day),
+    )
+
+
+def _with_notice(
+    reply: ChatMessage,
+    joints: Sequence[str],
+    messages: Sequence[ChatMessage],
+) -> ChatMessage:
+    """Antepone el aviso si el último mensaje menciona una molestia."""
+    if not (joints and _just_declared(messages)):
+        return reply
+    return ChatMessage(
+        "assistant",
+        f"{PROFESSIONAL_NOTICE}\n\n{reply.content}",
+        flow=reply.flow,
     )
 
 

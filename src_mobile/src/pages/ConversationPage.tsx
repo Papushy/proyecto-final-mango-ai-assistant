@@ -8,10 +8,15 @@ import {
   type ChatMessage,
   type ChatRequestError,
 } from "../api/chatClient";
-import { saveRoutine, type Routine } from "../api/routinesClient";
+import {
+  deleteRoutine,
+  saveRoutine,
+  type Routine,
+} from "../api/routinesClient";
 import { ChatConsentPanel } from "../components/ChatConsentPanel";
 import { ChatFlowPanel } from "../components/ChatFlowPanel";
 import { ChatLegalNotices } from "../components/ChatLegalNotices";
+import { DeleteRoutinePopup } from "../components/DeleteRoutinePopup";
 import {
   RecommendationActions,
   RecommendationFormPanel,
@@ -25,7 +30,7 @@ import {
   hasChatConsent,
   withdrawChatConsent,
 } from "../lib/chatConsent";
-import { exitFlow, isInputLocked } from "../lib/chatFlow";
+import { deletionResult, exitFlow, isInputLocked } from "../lib/chatFlow";
 import {
   DISCARDED_MESSAGE,
   savedMessage,
@@ -35,14 +40,14 @@ import { getServerBaseUrl } from "../lib/serverConfig";
 
 type ConversationPageProps = {
   serverBaseUrl?: string;
-  onRoutineSaved?: () => void;
+  onRoutinesChanged: () => void;
 };
 
 type Proposal = { form: RecommendationForm; routine: Routine };
 
 export function ConversationPage({
   serverBaseUrl,
-  onRoutineSaved,
+  onRoutinesChanged,
 }: ConversationPageProps) {
   const [baseUrl, setBaseUrl] = useState(serverBaseUrl ?? "");
   const [consentActive, setConsentActive] = useState(false);
@@ -134,6 +139,32 @@ export function ConversationPage({
     setMessages(exitFlow);
   }
 
+  function closeDeletion(day: string, deleted: boolean) {
+    closeFlow();
+    setError(null);
+    setMessages((current) => [...current, deletionResult(day, deleted)]);
+  }
+
+  async function handleConfirmDeletion(day: string) {
+    setError(null);
+    setSendBusy(true);
+    try {
+      await deleteRoutine(day);
+      closeDeletion(day, true);
+      onRoutinesChanged();
+    } catch (caught) {
+      // Un 404 es que ya no estaba: también queda eliminada.
+      if (caught instanceof ApiError && caught.status === 404) {
+        closeDeletion(day, true);
+        onRoutinesChanged();
+      } else {
+        setError(formatApiError(caught));
+      }
+    } finally {
+      setSendBusy(false);
+    }
+  }
+
   function finishRecommendation(content: string) {
     closeFlow();
     setError(null);
@@ -180,7 +211,7 @@ export function ConversationPage({
     try {
       await saveRoutine(weekday, { name, exercises }, replace);
       finishRecommendation(savedMessage(name, weekday));
-      onRoutineSaved?.();
+      onRoutinesChanged();
     } catch (caught) {
       if (!replace && caught instanceof ApiError && caught.status === 409) {
         setReplacing(true);
@@ -347,7 +378,16 @@ export function ConversationPage({
         )}
       </div>
 
-      {formOpen ? (
+      {flow?.step === "popup" && flow.day ? (
+        <DeleteRoutinePopup
+          // La pregunta es el último mensaje del asistente.
+          question={messages[messages.length - 1]?.content ?? ""}
+          busy={sendBusy}
+          error={error}
+          onConfirm={() => void handleConfirmDeletion(flow.day!)}
+          onCancel={() => closeDeletion(flow.day!, false)}
+        />
+      ) : formOpen ? (
         <RecommendationFormPanel
           intro={messages[messages.length - 1]?.content ?? ""}
           day={flow.day}

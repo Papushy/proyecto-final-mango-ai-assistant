@@ -11,8 +11,8 @@ export type ChatMessage = {
 
 export type ChatFlow = {
   intent: "recommend" | "modify" | "delete" | "adapt";
-  /** "confirm": solo botones. "form": formulario. "text": sigue por escrito. */
-  step: "confirm" | "form" | "text";
+  /** "confirm": botones. "form": formulario. "popup": sí o no. "text": escrito. */
+  step: "confirm" | "form" | "text" | "popup";
   day?: string;
   days?: string[];
 };

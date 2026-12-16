@@ -10,6 +10,10 @@ function App() {
   const [tab, setTab] = useState<AppTab>("conversation");
   const [serverBaseUrl, setServerBaseUrl] = useState<string | null>(null);
   const [serverConfigVersion, setServerConfigVersion] = useState(0);
+  const [routinesVersion, setRoutinesVersion] = useState(0);
+  const handleRoutinesChanged = useCallback(() => {
+    setRoutinesVersion((version) => version + 1);
+  }, []);
   const handleServerUrl = useCallback((url: string) => {
     setServerBaseUrl(url);
     setServerConfigVersion((version) => version + 1);
@@ -43,11 +47,14 @@ function App() {
         <div className="app-shell__panel" hidden={tab !== "conversation"}>
           <ConversationPage
             serverBaseUrl={serverBaseUrl ?? undefined}
-            onRoutineSaved={() => setServerConfigVersion((version) => version + 1)}
+            onRoutinesChanged={handleRoutinesChanged}
           />
         </div>
         <div className="app-shell__panel" hidden={tab !== "routines"}>
-          <RoutinesPage serverConfigVersion={serverConfigVersion} />
+          <RoutinesPage
+            serverConfigVersion={serverConfigVersion}
+            routinesVersion={routinesVersion}
+          />
         </div>
         <ServerUrlPanel onSaved={handleServerUrl} />
       </main>

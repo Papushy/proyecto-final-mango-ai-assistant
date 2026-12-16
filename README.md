@@ -77,6 +77,8 @@ El servidor pide al modelo que no razone y a Ollama que mantenga el modelo carga
 - **`GET /usage`:** `{"total": {...}, "chats": [...]}`. `total` lleva `prompt_tokens`, `completion_tokens`, `total_tokens`, `calls` y `chat_count` de todos los chats; `chats` lleva cada chat con esos recuentos (sin `chat_count`), su `chat_id` y `updated_at`, del más reciente al más antiguo. Sin consumo guardado, todo es 0 y la lista está vacía.
 - **`GET /usage/{chat_id}`:** el consumo de un chat, con los mismos campos que cada elemento de `chats`. Responde 404 si el chat no tiene consumo guardado y 422 si `chat_id` no es un UUID.
 
+**Eliminar una rutina desde el chat:** si pides eliminar una rutina, la app abre un popup que pregunta por su día y los músculos que trabaja, con «Sí» y «No»; sin decir el día, antes eliges uno de los que tienen rutina. «Sí» la elimina y «No» la conserva. Los músculos salen de los ejercicios que están en el catálogo; si no está ninguno, el popup nombra la rutina.
+
 **REST de rutinas:** además de `/chat`, el servidor atiende operaciones bajo `/routines` que delegan en los mismos adaptadores de lectura y escritura que el agente, pero sin confirmación por conversación. La app móvil usa este REST en las pantallas de rutinas; el detalle de rutas y códigos HTTP está en [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
 ### 2. App móvil

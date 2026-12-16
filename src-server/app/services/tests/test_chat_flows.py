@@ -6,7 +6,7 @@ from app.database.model.sqlite_training_reader import SqliteTrainingReader
 from app.database.model.sqlite_training_writer import SqliteTrainingWriter
 from app.database.sqlite.initialize import initialize_database
 from app.services.chat import PROFESSIONAL_NOTICE, reply_to_chat
-from app.services.chat_flows import NO_ROUTINES, OPEN_FLOW
+from app.services.chat_flows import NO_ROUTINE_THAT_DAY, NO_ROUTINES, OPEN_FLOW
 from app.services.data_model.chat_flow import ChatFlow
 from app.services.data_model.chat_message import ChatMessage, ToolCall
 from app.services.data_model.model_reply import ModelReply
@@ -96,11 +96,62 @@ def test_missing_or_empty_day_offers_days_with_routine(reader, writer, intent, d
 @pytest.mark.parametrize("day", ["lunes", "hoy"])
 def test_known_day_needs_no_dropdown(reader, writer, day):
     save(writer, "lunes")
-    model = FakeChatModel(opening(intent="delete", day=day))
+    model = FakeChatModel(opening(intent="modify", day=day))
 
-    reply = ask(model, reader, writer, ["borra la de hoy"], detect_intent=True)
+    reply = ask(model, reader, writer, ["cambia la de hoy"], detect_intent=True)
 
-    assert reply.flow == ChatFlow("delete", "confirm", "lunes")
+    assert reply.flow == ChatFlow("modify", "confirm", "lunes")
+
+
+def test_deletion_with_known_day_asks_naming_day_and_muscles(reader, writer):
+    catalog = reader.get_catalog_exercises(
+        muscle_group="triceps", equipment=None, level=None, excluded_joints=()
+    )
+    exercises = (
+        RoutineExercise(catalog[0].name.upper(), 3, 10, None),
+        RoutineExercise(catalog[0].name, 3, 10, None),
+        RoutineExercise("Inventado", 3, 10, None),
+    )
+    writer.save_routine(RoutineDetail("lunes", "Empuje", exercises), replace=False)
+    model = FakeChatModel(opening(intent="delete", day="lunes"))
+
+    reply = ask(model, reader, writer, ["borra la del lunes"], detect_intent=True)
+
+    assert reply.content == "¿Quieres eliminar la rutina del lunes y tríceps?"
+    assert reply.flow == ChatFlow("delete", "popup", "lunes")
+    assert reader.get_routines() != []
+
+
+def test_deletion_after_choosing_the_day_asks_without_the_model(reader, writer):
+    exercise = RoutineExercise("Inventado", 3, 10, None)
+    writer.save_routine(
+        RoutineDetail("sabado", "Mía", (exercise,)), replace=False
+    )
+    model = FakeChatModel()
+
+    reply = ask(
+        model,
+        reader,
+        writer,
+        ["borra mi rutina"],
+        flow=ChatFlow("delete", "text", "sabado"),
+    )
+
+    assert reply.content == "¿Quieres eliminar la rutina «Mía» del sábado?"
+    assert reply.flow == ChatFlow("delete", "popup", "sabado")
+    assert model.calls == []
+
+
+def test_deletion_of_a_day_without_routine_closes_the_flow(reader, writer):
+    reply = ask(
+        FakeChatModel(),
+        reader,
+        writer,
+        ["borra la del lunes"],
+        flow=ChatFlow("delete", "text", "lunes"),
+    )
+
+    assert reply == ChatMessage("assistant", NO_ROUTINE_THAT_DAY)
 
 
 def test_without_routines_no_flow_opens(reader, writer):
@@ -150,7 +201,7 @@ def test_applied_change_closes_the_flow(reader, writer):
         "", (ToolCall("delete_routine", {"routine": "lunes"}),)
     )
     model = FakeChatModel(delete, ModelReply("Revisa el cambio"))
-    flow = ChatFlow("delete", "text", "lunes")
+    flow = ChatFlow("modify", "text", "lunes")
     history = [ChatMessage("user", "bórrala")]
     proposal = reply_to_chat(
         model, reader, writer, history, TODAY, pending, flow=flow

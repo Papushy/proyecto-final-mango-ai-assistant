@@ -13,6 +13,7 @@ describe("chatFlow", () => {
   it("bloquea la escritura solo mientras el flujo espera un botón", () => {
     expect(isInputLocked(confirm)).toBe(true);
     expect(isInputLocked({ ...confirm, step: "text" })).toBe(false);
+    expect(isInputLocked({ ...confirm, step: "review" })).toBe(true);
     expect(isInputLocked(null)).toBe(false);
   });
 

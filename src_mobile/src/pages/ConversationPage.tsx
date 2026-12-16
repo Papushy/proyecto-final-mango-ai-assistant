@@ -1,6 +1,7 @@
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import {
   isConversationLimitError,
+  sendChangeDecision,
   sendChatMessage,
   type ChatFlow,
   type ChatMessage,
@@ -138,6 +139,32 @@ export function ConversationPage({ serverBaseUrl }: ConversationPageProps) {
     }
   }
 
+  async function handleDecision(accept: boolean) {
+    if (!flow) {
+      return;
+    }
+    setError(null);
+    setSendBusy(true);
+    try {
+      const reply = await sendChangeDecision(
+        await getServerBaseUrl(),
+        flow,
+        accept,
+      );
+      setMessages((current) => [
+        ...current,
+        { role: "user", content: accept ? "Sí" : "No" },
+        { role: reply.role, content: reply.content },
+      ]);
+      setFlow(reply.flow ?? null);
+    } catch (caught) {
+      const chatError = caught as ChatRequestError;
+      setError(chatError.userMessage ?? "No se pudo responder.");
+    } finally {
+      setSendBusy(false);
+    }
+  }
+
   async function handleSend(event: FormEvent) {
     event.preventDefault();
     setError(null);
@@ -265,6 +292,7 @@ export function ConversationPage({ serverBaseUrl }: ConversationPageProps) {
           flow={flow}
           busy={sendBusy || !consentActive || conversationLimitHit}
           onContinue={(day) => void handleContinueFlow(day)}
+          onDecide={(accept) => void handleDecision(accept)}
           onExit={handleExitFlow}
         />
       ) : null}
@@ -281,7 +309,7 @@ export function ConversationPage({ serverBaseUrl }: ConversationPageProps) {
           onChange={(e) => setDraft(e.target.value)}
           placeholder={
             inputLocked
-              ? "Continúa o sal para volver a escribir."
+              ? "Usa los botones o sal para volver a escribir."
               : consentActive
               ? "Escribe tu mensaje…"
               : "Da tu consentimiento para escribir…"

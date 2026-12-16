@@ -9,7 +9,7 @@ from app.services.chat_tools import (
 )
 from app.services.chat_flows import detect_flow, flow_prompt
 from app.services.data_model.chat_flow import ChatFlow
-from app.services.data_model.chat_message import ChatMessage
+from app.services.data_model.chat_message import ChatMessage, ToolCall
 from app.services.data_model.model_reply import ToolResult
 from app.services.data_model.training import CatalogExerciseSummary
 from app.services.joint_safety import (
@@ -23,7 +23,13 @@ from app.services.model.chat_model import ChatModel
 from app.services.model.pending_changes import PendingChanges
 from app.services.model.training_reader import TrainingReader
 from app.services.model.training_writer import TrainingWriter
+from app.services.routine_review import (
+    REVIEW_INTENTS,
+    open_review,
+    request_changes,
+)
 from app.services.routine_changes import (
+    APPLIED_PREFIX,
     DELETE_EXERCISE,
     DELETE_ROUTINE,
     WRITE_TOOLS,
@@ -103,7 +109,6 @@ FALLBACK = (
 )
 # Con solo estas llamadas la respuesta habla de lo guardado, no propone.
 READ_OR_DELETE = (GET_ROUTINE_FOR_DAY, DELETE_ROUTINE, DELETE_EXERCISE)
-APPLIED_PREFIX = "Cambio guardado:"
 NOTHING_SAVED = "No se ha guardado nada."
 ASK_AGAIN = f"{NOTHING_SAVED} Vuelve a pedirme el cambio y te lo propondré."
 MAX_TOOL_CALLS = 4
@@ -165,13 +170,35 @@ def reply_to_chat(
             "Únicos ejercicios admitidos para proponer o guardar:\n"
             f"{allowed_list(allowed)}"
         )
+    reviewing = (
+        flow is not None
+        and flow.intent in REVIEW_INTENTS
+        and confirmation is None
+    )
     if flow is not None:
         system_prompt += f" {flow_prompt(flow)}"
+    if reviewing:
+        opened = _open_review(
+            training_reader,
+            request_changes(chat_model, training_reader, messages, flow, tools),
+            today,
+            flow,
+            messages,
+            joints,
+        )
+        if opened is not None:
+            return opened
     conversation = [ChatMessage("system", system_prompt), *messages]
     first = chat_model.chat(conversation, tools)
     calls = first.tool_calls[:MAX_TOOL_CALLS]
     results: list[ToolResult] = []
     content = first.content
+    if reviewing:
+        opened = _open_review(
+            training_reader, first.tool_calls, today, flow, messages, joints
+        )
+        if opened is not None:
+            return opened
     if calls:
         write_processed = False
         for call in calls:
@@ -240,6 +267,27 @@ def reply_to_chat(
         "assistant",
         _add_notices(content, results, confirmation),
         flow=None if flow is None or applied else ChatFlow(flow.intent, "text", flow.day),
+    )
+
+
+def _open_review(
+    training_reader: TrainingReader,
+    calls: Sequence[ToolCall],
+    today: date,
+    flow: ChatFlow,
+    messages: Sequence[ChatMessage],
+    joints: Sequence[str],
+) -> ChatMessage | None:
+    writes = [call for call in calls if call.name in WRITE_TOOLS]
+    if not writes:
+        return None
+    opened = open_review(training_reader, writes, today, flow, joints)
+    if opened is None or not (joints and _just_declared(messages)):
+        return opened
+    return ChatMessage(
+        "assistant",
+        f"{PROFESSIONAL_NOTICE}\n\n{opened.content}",
+        flow=opened.flow,
     )
 
 

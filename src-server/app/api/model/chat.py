@@ -1,4 +1,4 @@
-from typing import Literal
+from typing import Any, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, Field, field_validator
@@ -20,11 +20,19 @@ class FlowIn(BaseModel):
     day: Weekday | None = None
 
 
+class ChangeItem(BaseModel):
+    tool: Literal[
+        "edit_exercise", "delete_exercise", "save_exercise", "edit_routine"
+    ]
+    arguments: dict[str, Any]
+
+
 class FlowOut(BaseModel):
     intent: Intent
-    step: Literal["confirm", "text"]
+    step: Literal["confirm", "text", "review"]
     day: Weekday | None
     days: list[Weekday]
+    changes: list[ChangeItem] | None = None
 
 
 class ChatRequest(BaseModel):
@@ -50,4 +58,17 @@ class MessageOut(BaseModel):
 class ChatResponse(BaseModel):
     message: MessageOut
     chat_id: UUID
+    flow: FlowOut | None = None
+
+
+class ChangeRequest(BaseModel):
+    # La respuesta a la pregunta por el primer cambio de la lista.
+    intent: Literal["modify"]
+    day: Weekday | None = None
+    accept: bool
+    changes: list[ChangeItem] = Field(min_length=1, max_length=10)
+
+
+class ChangeResponse(BaseModel):
+    message: MessageOut
     flow: FlowOut | None = None

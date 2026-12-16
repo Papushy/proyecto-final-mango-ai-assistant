@@ -127,7 +127,8 @@ def test_opening_after_mentioning_pain_keeps_the_notice(reader, writer):
 
 
 def test_open_flow_continues_by_text_with_write_tools(reader, writer):
-    model = FakeChatModel(ModelReply("¿Qué cambio quieres?"))
+    save(writer, "lunes")
+    model = FakeChatModel(ModelReply("no"), ModelReply("¿Qué cambio quieres?"))
 
     reply = ask(
         model,
@@ -138,9 +139,9 @@ def test_open_flow_continues_by_text_with_write_tools(reader, writer):
     )
 
     assert reply.flow == ChatFlow("modify", "text", "lunes")
-    assert set(WRITE_TOOLS) <= set(model.tools[0])
-    assert OPEN_FLOW not in model.tools[0]
-    assert "del lunes" in model.calls[0][0].content
+    assert set(WRITE_TOOLS) <= set(model.tools[1])
+    assert OPEN_FLOW not in model.tools[1]
+    assert "del lunes" in model.calls[1][0].content
 
 
 def test_applied_change_closes_the_flow(reader, writer):

@@ -9,10 +9,19 @@ export type ChatMessage = {
 
 export type ChatFlow = {
   intent: "recommend" | "modify" | "delete" | "adapt";
-  /** "confirm": solo botones. "text": el flujo sigue por escrito. */
-  step: "confirm" | "text";
+  /**
+   * "confirm": solo botones. "text": el flujo sigue por escrito.
+   * "review": Sí o No al primer cambio de `changes`.
+   */
+  step: "confirm" | "text" | "review";
   day?: string;
   days?: string[];
+  changes?: RoutineChange[];
+};
+
+export type RoutineChange = {
+  tool: string;
+  arguments: Record<string, unknown>;
 };
 
 export type ChatReply = ChatMessage & { flow?: ChatFlow };
@@ -128,13 +137,44 @@ export async function sendChatMessage(
   timeoutMs = 120_000,
   flow?: Pick<ChatFlow, "intent" | "day">,
 ): Promise<ChatReply> {
+  return postChat(
+    chatEndpoint(baseUrl),
+    { messages, flow },
+    fetchImpl,
+    timeoutMs,
+  );
+}
+
+/** Responde Sí o No al primer cambio pendiente del flujo. */
+export async function sendChangeDecision(
+  baseUrl: string,
+  flow: ChatFlow,
+  accept: boolean,
+  fetchImpl: typeof fetch = fetch,
+  timeoutMs = 30_000,
+): Promise<ChatReply> {
+  const { intent, day, changes } = flow;
+  return postChat(
+    `${chatEndpoint(baseUrl)}/changes`,
+    { intent, day, accept, changes },
+    fetchImpl,
+    timeoutMs,
+  );
+}
+
+async function postChat(
+  url: string,
+  payload: object,
+  fetchImpl: typeof fetch,
+  timeoutMs: number,
+): Promise<ChatReply> {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const response = await fetchImpl(chatEndpoint(baseUrl), {
+    const response = await fetchImpl(url, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ messages, flow }),
+      body: JSON.stringify(payload),
       signal: controller.signal,
     });
 

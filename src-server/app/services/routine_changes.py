@@ -55,6 +55,8 @@ CONFIRMATIONS = (
     "eliminalo",
     "eliminala",
 )
+# Palabras de cortesía que no cambian lo confirmado.
+COURTESIES = ("por favor", "gracias")
 MAX_NAME_LENGTH = 100
 MAX_ROUTINE_EXERCISES = 20
 _DAY_LABELS = {"miercoles": "miércoles", "sabado": "sábado"}
@@ -101,6 +103,19 @@ def confirmation_for(messages: Sequence[ChatMessage]) -> str | None:
                 return None
             return previous.content
     return None
+
+
+def is_plain_confirmation(text: str) -> bool:
+    """Indica si el mensaje solo confirma, sin pedir nada más."""
+    phrases = "|".join((*CONFIRMATIONS, *COURTESIES))
+    return (
+        "?" not in text
+        and "¿" not in text
+        and re.fullmatch(
+            f"(?:(?:{phrases})(?: |$))+", normalize_text(text)
+        )
+        is not None
+    )
 
 
 def proposal_text(description: str) -> str:

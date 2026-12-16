@@ -5,12 +5,15 @@ from app.services.chat_tools import build_tools, call_tool, weekday_for
 from app.services.data_model.chat_message import ChatMessage
 from app.services.data_model.model_reply import ToolResult
 from app.services.model.chat_model import ChatModel
+from app.services.model.pending_changes import PendingChanges
 from app.services.model.training_reader import TrainingReader
 from app.services.model.training_writer import TrainingWriter
 from app.services.routine_changes import (
     WRITE_TOOLS,
     collapse_spaces,
     confirmation_for,
+    handle_change,
+    is_plain_confirmation,
     proposal_text,
     rejected_write_result,
 )
@@ -73,6 +76,7 @@ PROFESSIONAL_NOTICE = (
 )
 APPLIED_PREFIX = "Cambio guardado:"
 NOTHING_SAVED = "No se ha guardado nada."
+ASK_AGAIN = f"{NOTHING_SAVED} Vuelve a pedirme el cambio y te lo propondré."
 MAX_TOOL_CALLS = 4
 
 
@@ -82,15 +86,35 @@ def reply_to_chat(
     training_writer: TrainingWriter,
     messages: Sequence[ChatMessage],
     today: date,
+    pending_changes: PendingChanges,
 ) -> ChatMessage:
+    confirmation = confirmation_for(messages)
+    plain = confirmation is not None and is_plain_confirmation(
+        messages[-1].content
+    )
+    # Un «sí» sin más aplica el cambio recordado sin depender del modelo. Si
+    # no se puede aplicar tal como se propuso, la conversación sigue con él.
+    if plain:
+        call = pending_changes.take(confirmation)
+        if call is not None:
+            result = handle_change(
+                training_reader, training_writer, call, today, confirmation
+            )
+            if result.applied_change:
+                return ChatMessage(
+                    "assistant",
+                    f"{APPLIED_PREFIX}\n{result.applied_change}",
+                )
     tools = build_tools(training_reader.get_catalog_filters())
     system_prompt = f"{SYSTEM_PROMPT} Hoy es {weekday_for(today)}."
     conversation = [ChatMessage("system", system_prompt), *messages]
-    confirmation = confirmation_for(messages)
     first = chat_model.chat(conversation, tools)
     if not first.tool_calls:
+        # Sin llamada de escritura no hay nada guardado: el texto del modelo
+        # podría afirmar lo contrario.
+        content = ASK_AGAIN if plain else first.content
         return ChatMessage(
-            "assistant", _add_notices(first.content, [], confirmation)
+            "assistant", _add_notices(content, [], confirmation)
         )
 
     calls = first.tool_calls[:MAX_TOOL_CALLS]
@@ -121,6 +145,13 @@ def reply_to_chat(
     content = final.content
     if not content.strip():
         raise RuntimeError("El modelo devolvió una respuesta sin contenido")
+    for call, result in zip(calls, results):
+        if result.proposed_change:
+            pending_changes.remember(
+                proposal_text(result.proposed_change), call
+            )
+    if plain and not write_processed:
+        content = ASK_AGAIN
     # El modelo puede copiar el aviso de una respuesta anterior del historial.
     avoided = any(result.avoids_joints for result in results)
     if avoided and PROFESSIONAL_NOTICE not in content:

@@ -11,9 +11,13 @@ export const FLOW_TITLES: Record<ChatFlow["intent"], string> = {
 export const FLOW_EXIT_MESSAGE =
   "Has salido sin continuar. No se ha guardado ningún cambio pendiente.";
 
-/** Con el flujo en botones no se puede escribir. */
+/** Con el flujo en botones o en formulario no se puede escribir. */
 export function isInputLocked(flow: ChatFlow | null): boolean {
-  return flow?.step === "confirm" || flow?.step === "popup";
+  return (
+    flow?.step === "confirm" ||
+    flow?.step === "form" ||
+    flow?.step === "popup"
+  );
 }
 
 export function canContinueFlow(flow: ChatFlow, chosenDay: string): boolean {

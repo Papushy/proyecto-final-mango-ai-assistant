@@ -72,12 +72,12 @@ def test_without_intent_the_message_is_answered_as_usual(reader, writer):
     assert set(WRITE_TOOLS) <= set(model.tools[1])
 
 
-def test_recommendation_opens_a_locked_flow_with_one_model_call(reader, writer):
+def test_recommendation_opens_the_form_with_one_model_call(reader, writer):
     model = FakeChatModel(opening(intent="recommend"))
 
     reply = ask(model, reader, writer, ["hazme una rutina"], detect_intent=True)
 
-    assert reply.flow == ChatFlow("recommend", "confirm")
+    assert reply.flow == ChatFlow("recommend", "form")
     assert len(model.calls) == 1
 
 

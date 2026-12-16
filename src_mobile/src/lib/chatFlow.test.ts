@@ -14,6 +14,7 @@ describe("chatFlow", () => {
   it("bloquea la escritura solo mientras el flujo espera un botón", () => {
     expect(isInputLocked(confirm)).toBe(true);
     expect(isInputLocked({ ...confirm, step: "popup" })).toBe(true);
+    expect(isInputLocked({ ...confirm, step: "form" })).toBe(true);
     expect(isInputLocked({ ...confirm, step: "text" })).toBe(false);
     expect(isInputLocked(null)).toBe(false);
   });

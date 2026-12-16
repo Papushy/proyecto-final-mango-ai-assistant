@@ -1,4 +1,6 @@
+import type { RecommendationForm } from "../lib/recommendation";
 import { normalizeBaseUrl } from "../lib/serverConfig";
+import type { Routine } from "./routinesClient";
 
 export type ChatRole = "user" | "assistant";
 
@@ -9,8 +11,8 @@ export type ChatMessage = {
 
 export type ChatFlow = {
   intent: "recommend" | "modify" | "delete" | "adapt";
-  /** "confirm": solo botones. "text": sigue por escrito. "popup": sí o no. */
-  step: "confirm" | "text" | "popup";
+  /** "confirm": botones. "form": formulario. "popup": sí o no. "text": escrito. */
+  step: "confirm" | "form" | "text" | "popup";
   day?: string;
   days?: string[];
 };
@@ -37,6 +39,7 @@ type ChatResponseBody = {
     content?: string;
   };
   flow?: ChatFlow;
+  routine?: Routine | null;
 };
 
 function detailFromBody(body: unknown): string | undefined {
@@ -121,20 +124,19 @@ export function chatEndpoint(baseUrl: string): string {
   return `${normalizeBaseUrl(baseUrl)}/chat`;
 }
 
-export async function sendChatMessage(
-  baseUrl: string,
-  messages: ChatMessage[],
-  fetchImpl: typeof fetch = fetch,
-  timeoutMs = 120_000,
-  flow?: Pick<ChatFlow, "intent" | "day">,
-): Promise<ChatReply> {
+async function postChat(
+  url: string,
+  payload: unknown,
+  fetchImpl: typeof fetch,
+  timeoutMs: number,
+): Promise<ChatResponseBody & { content: string }> {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const response = await fetchImpl(chatEndpoint(baseUrl), {
+    const response = await fetchImpl(url, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ messages, flow }),
+      body: JSON.stringify(payload),
       signal: controller.signal,
     });
 
@@ -161,7 +163,7 @@ export async function sendChatMessage(
       } satisfies ChatRequestError;
     }
 
-    return { role: "assistant", content, flow: parsed.flow };
+    return { ...parsed, content };
   } catch (error) {
     if (error && typeof error === "object" && "userMessage" in error) {
       throw error;
@@ -178,4 +180,37 @@ export async function sendChatMessage(
   } finally {
     clearTimeout(timeout);
   }
+}
+
+export async function sendChatMessage(
+  baseUrl: string,
+  messages: ChatMessage[],
+  fetchImpl: typeof fetch = fetch,
+  timeoutMs = 120_000,
+  flow?: Pick<ChatFlow, "intent" | "day">,
+): Promise<ChatReply> {
+  const reply = await postChat(
+    chatEndpoint(baseUrl),
+    { messages, flow },
+    fetchImpl,
+    timeoutMs,
+  );
+  return { role: "assistant", content: reply.content, flow: reply.flow };
+}
+
+export async function requestRecommendation(
+  baseUrl: string,
+  messages: ChatMessage[],
+  form: RecommendationForm,
+  previous: string[] = [],
+  fetchImpl: typeof fetch = fetch,
+  timeoutMs = 120_000,
+): Promise<{ content: string; routine: Routine | null }> {
+  const reply = await postChat(
+    `${chatEndpoint(baseUrl)}/recommendation`,
+    { ...form, messages, previous },
+    fetchImpl,
+    timeoutMs,
+  );
+  return { content: reply.content, routine: reply.routine ?? null };
 }

@@ -72,7 +72,8 @@ EXTRACT_PROMPT = (
     "Conviertes en llamadas a funciones los cambios que el usuario pide sobre "
     "su rutina guardada. Haz una llamada por cada cambio, todas en la misma "
     "respuesta: si pide dos cambios, haz dos llamadas. Sustituir un ejercicio "
-    "por otro es una sola llamada a edit_exercise. Usa los nombres de la "
+    "por otro es una sola llamada a edit_exercise. Añadir un ejercicio es "
+    "save_exercise y no quita ni cambia ningún otro. Usa los nombres de la "
     "rutina. No preguntes ni pidas confirmación. Si no ha dicho qué cambiar, "
     "responde solo: no"
 )

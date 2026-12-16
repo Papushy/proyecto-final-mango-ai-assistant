@@ -65,6 +65,16 @@ CONFIRMATIONS = (
 COURTESIES = ("por favor", "gracias")
 MAX_NAME_LENGTH = 100
 MAX_ROUTINE_EXERCISES = 20
+# Sobre texto ya normalizado.
+_ADDING = re.compile(r"\b(anad|agreg|incluy|inclui|mete)\w*")
+_REPLACING = re.compile(
+    r"\b(sustitu|reempla|cambi|quit|elimin|borr|en vez|en lugar)\w*"
+)
+# «Añade una serie» o «añade 5 kg» cambian un ejercicio, no suman otro.
+_ADDING_VALUES = re.compile(
+    r"\b(anad|agreg|mete)\w* (\w+ )?(serie|repeticion|rep|kg|kilo|peso)\w*"
+)
+_ADDED_SETS, _ADDED_REPS = 3, 10
 _NUMERIC_ARGUMENTS = ("sets", "reps", "weight_kg", "position")
 _NOT_GIVEN = ("", "none", "null")
 _DAY_LABELS = {"miercoles": "miércoles", "sabado": "sábado"}
@@ -124,6 +134,82 @@ def is_plain_confirmation(text: str) -> bool:
         )
         is not None
     )
+
+
+def keep_added(
+    routines: Sequence[RoutineDetail],
+    calls: Sequence[ToolCall],
+    message: str,
+    today: date,
+) -> tuple[ToolCall, ...]:
+    """Si el usuario pidió añadir, ninguna llamada quita lo que ya tiene.
+
+    Un modelo local pide a veces cambiar un ejercicio, o reemplazar la rutina,
+    cuando solo había que sumar uno.
+    """
+    text = normalize_text(message)
+    if (
+        not _ADDING.search(text)
+        or _REPLACING.search(text)
+        or _ADDING_VALUES.search(text)
+    ):
+        return tuple(calls)
+    return tuple(_as_addition(routines, call, today) for call in calls)
+
+
+def _as_addition(
+    routines: Sequence[RoutineDetail], call: ToolCall, today: date
+) -> ToolCall:
+    arguments = call.arguments
+    if not isinstance(arguments, Mapping):
+        return call
+    if call.name == EDIT_EXERCISE:
+        name, old = arguments.get("name"), arguments.get("exercise")
+        if not isinstance(name, str) or not name.strip():
+            return call
+        if isinstance(old, str) and normalize_text(old) == normalize_text(name):
+            return call
+        added = {
+            key: value
+            for key, value in arguments.items()
+            if key not in ("exercise", "position")
+        }
+        added.setdefault("sets", _ADDED_SETS)
+        added.setdefault("reps", _ADDED_REPS)
+        # El mismo nombre que ya está en esa posición es un cambio de valores.
+        try:
+            routine = _locate_routine(routines, arguments, WEEKDAYS[today.weekday()])
+        except InvalidChange:
+            return call
+        if any(normalize_text(e.name) == normalize_text(name) for e in routine.exercises):
+            return call
+        return ToolCall(SAVE_EXERCISE, added)
+    if call.name == SAVE_ROUTINE and arguments.get("replace"):
+        day = arguments.get("day")
+        day = normalize_text(day) if isinstance(day, str) else None
+        if day == TODAY:
+            day = WEEKDAYS[today.weekday()]
+        current = _routine_at(routines, day)
+        new = arguments.get("exercises")
+        if current is None or not isinstance(new, (list, tuple)):
+            return call
+        kept = {normalize_text(e.name) for e in current.exercises}
+        exercises = [
+            {
+                "name": e.name,
+                "sets": e.sets,
+                "reps": e.reps,
+                "weight_kg": e.weight_kg,
+            }
+            for e in current.exercises
+        ] + [
+            item
+            for item in new
+            if isinstance(item, Mapping)
+            and normalize_text(str(item.get("name", ""))) not in kept
+        ]
+        return ToolCall(SAVE_ROUTINE, {**arguments, "exercises": exercises})
+    return call
 
 
 def proposal_text(description: str) -> str:

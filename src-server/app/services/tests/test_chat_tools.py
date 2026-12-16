@@ -162,6 +162,11 @@ def test_catalog_result_is_capped_with_total(total):
             "material": "barra",
             "nivel": "principiante",
             "articulaciones": ["hombro"],
+            "peso_kg_orientativo": {
+                "principiante": 25.0,
+                "intermedio": 40.0,
+                "avanzado": 60.0,
+            },
         }
 
 

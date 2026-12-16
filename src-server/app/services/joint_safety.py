@@ -37,6 +37,8 @@ _PRESCRIPTION = re.compile(
     r"\d+\s*[x×]\s*\d+|\d+\s*(series|repeticiones|reps)\b|\b(series|repeticiones)\s*:",
     re.IGNORECASE,
 )
+# Con el catálogo entero, la lista no cabe en el contexto de un modelo local.
+MAX_LISTED_PER_GROUP = 12
 _NUMBERED = re.compile(r"^\s*\d+[.)]\s")
 
 
@@ -124,5 +126,6 @@ def allowed_list(allowed: Sequence[CatalogExerciseSummary]) -> str:
             f"{exercise.name} ({exercise.equipment}, {exercise.level})"
         )
     return "\n".join(
-        f"- {group}: {'; '.join(names)}" for group, names in groups.items()
+        f"- {group}: {'; '.join(names[:MAX_LISTED_PER_GROUP])}"
+        for group, names in groups.items()
     )

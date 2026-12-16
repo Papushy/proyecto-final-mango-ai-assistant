@@ -25,6 +25,7 @@ from app.services.routine_changes import (
     WRITE_TOOLS,
     handle_change,
 )
+from app.services.weight_guide import suggested_weight
 
 GET_ROUTINE_FOR_DAY = "get_routine_for_day"
 GET_CATALOG_EXERCISES = "get_catalog_exercises"
@@ -319,6 +320,14 @@ def _call_catalog_exercises(
                     "material": exercise.equipment,
                     "nivel": exercise.level,
                     "articulaciones": list(exercise.joints),
+                    "peso_kg_orientativo": {
+                        nivel: suggested_weight(
+                            exercise.primary_muscle_group,
+                            exercise.equipment,
+                            nivel,
+                        )
+                        for nivel in ("principiante", "intermedio", "avanzado")
+                    },
                 }
                 for exercise in _mix_muscle_groups(exercises)[:MAX_CATALOG_RESULTS]
             ],

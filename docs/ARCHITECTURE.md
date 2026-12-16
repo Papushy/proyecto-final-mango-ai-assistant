@@ -37,6 +37,7 @@ src-server/app/
     routine_changes.py    cambios de rutinas con confirmación
     routine_review.py     ajuste temporal y cambios preguntados uno a uno
     joint_safety.py       articulaciones a evitar y comprobación de propuestas
+    weight_guide.py       guía de peso por nivel, material y grupo muscular
     routine_recommendation.py  rutina recomendada a partir del formulario
     data_model/           dataclasses de la conversación, de las lecturas y del consumo
     model/                puertos del modelo, de lectura, de escritura y del consumo (`UsageStore`), `MeteredChatModel`, que suma los tokens de cada llamada al modelo, `PendingChanges`, que recuerda en memoria los cambios propuestos sin confirmar, y excepciones

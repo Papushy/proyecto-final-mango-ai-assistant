@@ -24,7 +24,7 @@ def catalog_connection(tmp_path):
 
 def test_catalog_content_is_complete(catalog_connection):
     exercises = get_catalog_exercises(catalog_connection)
-    assert 60 <= len(exercises) <= 80
+    assert len(exercises) == 658
     names = [exercise.name for exercise in exercises]
     assert len(names) == len(set(names))
     for exercise in exercises:
@@ -117,9 +117,9 @@ def test_excluded_joints_as_string_is_rejected(catalog_connection):
 def test_no_match_returns_empty_list(catalog_connection):
     exercises = get_catalog_exercises(
         catalog_connection,
-        muscle_group="pecho",
-        equipment="kettlebell",
-        level="avanzado",
+        muscle_group="aductores",
+        equipment="barra",
+        level="principiante",
     )
     assert exercises == []
 

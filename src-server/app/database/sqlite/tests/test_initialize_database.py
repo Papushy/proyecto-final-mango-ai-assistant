@@ -50,7 +50,7 @@ def test_creates_database_if_missing(tmp_path):
         version = connection.execute("PRAGMA user_version").fetchone()[0]
     finally:
         connection.close()
-    assert 60 <= count <= 80
+    assert count == 658
     assert version == LATEST_VERSION
 
 
@@ -95,7 +95,7 @@ def test_upgrades_legacy_database_keeping_routines(tmp_path):
         connection.close()
     assert routine == ("lunes", "Pecho")
     assert exercise == ("Flexiones", 3, 10)
-    assert 60 <= catalog_count <= 80
+    assert catalog_count == 658
     assert version == LATEST_VERSION
 
 

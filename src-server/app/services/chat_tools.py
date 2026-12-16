@@ -231,17 +231,20 @@ def call_tool(
     call: ToolCall,
     today: date,
     confirmation: str | None,
+    avoided_joints: Sequence[str] = (),
 ) -> ToolResult:
     # Los errores no repiten los valores recibidos: pueden revelar datos de salud.
     if call.name in WRITE_TOOLS:
-        return handle_change(reader, writer, call, today, confirmation)
+        return handle_change(
+            reader, writer, call, today, confirmation, avoided_joints
+        )
     if call.name not in (GET_ROUTINE_FOR_DAY, GET_CATALOG_EXERCISES):
         return _error_result("Función desconocida")
     if not isinstance(call.arguments, Mapping):
         return _error_result("Los argumentos deben ser un objeto")
     if call.name == GET_ROUTINE_FOR_DAY:
         return _call_routine_for_day(reader, call.arguments, today)
-    return _call_catalog_exercises(reader, call.arguments)
+    return _call_catalog_exercises(reader, call.arguments, avoided_joints)
 
 
 def _call_routine_for_day(
@@ -275,7 +278,9 @@ def _call_routine_for_day(
 
 
 def _call_catalog_exercises(
-    reader: TrainingReader, arguments: Mapping[str, Any]
+    reader: TrainingReader,
+    arguments: Mapping[str, Any],
+    avoided_joints: Sequence[str],
 ) -> ToolResult:
     filters: dict[str, str | None] = {}
     for filter_name in ("muscle_group", "equipment", "level"):
@@ -295,6 +300,8 @@ def _call_catalog_exercises(
     ):
         return _error_result("excluded_joints debe ser una lista de cadenas")
     excluded_joints = tuple(_normalize_value(joint) for joint in joints if joint)
+    # Las que dijo el usuario se excluyen aunque el modelo las omita.
+    excluded_joints = tuple(dict.fromkeys((*excluded_joints, *avoided_joints)))
 
     try:
         exercises = reader.get_catalog_exercises(

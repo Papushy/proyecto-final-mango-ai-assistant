@@ -1149,3 +1149,35 @@ def test_saved_change_reaches_stderr_without_values(
     assert "save_routine" in err
     for text in ("Pierna", "jueves", "Sentadilla", "Zancadas", "80", "4"):
         assert text not in err
+
+
+def test_chat_returns_and_accepts_the_open_flow(database_path, detects_intent):
+    opening = ToolCall("open_flow", {"intent": "recommend"})
+    model = ScriptedChatModel(
+        ModelReply("", (opening,)), ModelReply("¿Qué objetivo tienes?")
+    )
+    client = tool_client(model, database_path)
+
+    first = client.post("/chat", json={"messages": [user("hazme una rutina")]})
+    second = client.post(
+        "/chat",
+        json={
+            "messages": [user("hazme una rutina")],
+            "flow": {"intent": "recommend"},
+        },
+    )
+
+    assert first.json()["flow"] == {
+        "intent": "recommend",
+        "step": "confirm",
+        "days": [],
+    }
+    assert second.json()["flow"]["step"] == "text"
+
+
+def test_chat_rejects_an_unknown_flow(client):
+    response = client.post(
+        "/chat", json={"messages": [user("hola")], "flow": {"intent": "otro"}}
+    )
+
+    assert response.status_code == 422

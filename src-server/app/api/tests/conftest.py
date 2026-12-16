@@ -57,3 +57,16 @@ def forbid_default_database(monkeypatch):
         kwdefaults = dict(create_app.__kwdefaults__ or {})
         kwdefaults["database_path"] = forbidden
         monkeypatch.setattr(create_app, "__kwdefaults__", kwdefaults)
+
+
+@pytest.fixture
+def detects_intent():
+    """Los tests que lo piden pasan por la detección de intención."""
+
+
+@pytest.fixture(autouse=True)
+def without_intent_detection(request, monkeypatch):
+    # Los dobles responden solo a la conversación; la detección va aparte.
+    if "detects_intent" not in request.fixturenames:
+        monkeypatch.setattr("app.services.chat.detect_flow", lambda *_: None)
+

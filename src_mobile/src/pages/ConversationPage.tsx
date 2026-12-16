@@ -2,10 +2,12 @@ import { FormEvent, useCallback, useEffect, useState } from "react";
 import {
   isConversationLimitError,
   sendChatMessage,
+  type ChatFlow,
   type ChatMessage,
   type ChatRequestError,
 } from "../api/chatClient";
 import { ChatConsentPanel } from "../components/ChatConsentPanel";
+import { ChatFlowPanel } from "../components/ChatFlowPanel";
 import { ChatLegalNotices } from "../components/ChatLegalNotices";
 import {
   canSendChatMessage,
@@ -16,6 +18,7 @@ import {
   hasChatConsent,
   withdrawChatConsent,
 } from "../lib/chatConsent";
+import { exitFlow, isInputLocked } from "../lib/chatFlow";
 import { getServerBaseUrl } from "../lib/serverConfig";
 
 type ConversationPageProps = {
@@ -31,6 +34,7 @@ export function ConversationPage({ serverBaseUrl }: ConversationPageProps) {
   const [sendBusy, setSendBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [conversationLimitHit, setConversationLimitHit] = useState(false);
+  const [flow, setFlow] = useState<ChatFlow | null>(null);
 
   const refreshBaseUrl = useCallback(async () => {
     try {
@@ -94,6 +98,44 @@ export function ConversationPage({ serverBaseUrl }: ConversationPageProps) {
     setDraft("");
     setError(null);
     setConversationLimitHit(false);
+    setFlow(null);
+  }
+
+  function handleExitFlow() {
+    setFlow(null);
+    setError(null);
+    setMessages(exitFlow);
+  }
+
+  async function handleContinueFlow(day: string) {
+    if (!flow) {
+      return;
+    }
+    if (!canSendChatMessage(consentActive)) {
+      setError("Debes dar tu consentimiento antes de enviar mensajes.");
+      return;
+    }
+    setError(null);
+    setSendBusy(true);
+    try {
+      // El último mensaje es el aviso que abrió el flujo: se sustituye.
+      const history = messages.slice(0, -1);
+      const reply = await sendChatMessage(
+        await getServerBaseUrl(),
+        history,
+        fetch,
+        undefined,
+        { intent: flow.intent, day: day || flow.day },
+      );
+      setMessages([...history, { role: reply.role, content: reply.content }]);
+      setFlow(reply.flow ?? null);
+    } catch (caught) {
+      const chatError = caught as ChatRequestError;
+      setError(chatError.userMessage ?? "No se pudo continuar.");
+      setConversationLimitHit(isConversationLimitError(chatError));
+    } finally {
+      setSendBusy(false);
+    }
   }
 
   async function handleSend(event: FormEvent) {
@@ -101,7 +143,7 @@ export function ConversationPage({ serverBaseUrl }: ConversationPageProps) {
     setError(null);
     setConversationLimitHit(false);
     const text = draft.trim();
-    if (!text) {
+    if (!text || isInputLocked(flow)) {
       return;
     }
     if (!canSendChatMessage(consentActive)) {
@@ -129,8 +171,18 @@ export function ConversationPage({ serverBaseUrl }: ConversationPageProps) {
     setMessages(nextMessages);
     setSendBusy(true);
     try {
-      const reply = await sendChatMessage(resolvedBaseUrl, nextMessages);
-      setMessages((current) => [...current, reply]);
+      const reply = await sendChatMessage(
+        resolvedBaseUrl,
+        nextMessages,
+        fetch,
+        undefined,
+        flow ? { intent: flow.intent, day: flow.day } : undefined,
+      );
+      setMessages((current) => [
+        ...current,
+        { role: reply.role, content: reply.content },
+      ]);
+      setFlow(reply.flow ?? null);
     } catch (caught) {
       const chatError = caught as ChatRequestError;
       setError(chatError.userMessage ?? "No se pudo enviar el mensaje.");
@@ -142,8 +194,13 @@ export function ConversationPage({ serverBaseUrl }: ConversationPageProps) {
     }
   }
 
+  const inputLocked = isInputLocked(flow);
   const sendDisabled =
-    sendBusy || !consentActive || !draft.trim() || conversationLimitHit;
+    sendBusy ||
+    !consentActive ||
+    !draft.trim() ||
+    conversationLimitHit ||
+    inputLocked;
 
   return (
     <section className="screen conversation-screen" aria-labelledby="conversation-heading">
@@ -202,6 +259,16 @@ export function ConversationPage({ serverBaseUrl }: ConversationPageProps) {
         )}
       </div>
 
+      {flow ? (
+        <ChatFlowPanel
+          key={messages.length}
+          flow={flow}
+          busy={sendBusy || !consentActive || conversationLimitHit}
+          onContinue={(day) => void handleContinueFlow(day)}
+          onExit={handleExitFlow}
+        />
+      ) : null}
+
       <form className="chat-composer" onSubmit={(e) => void handleSend(e)}>
         <label className="visually-hidden" htmlFor="chat-input">
           Mensaje
@@ -213,11 +280,15 @@ export function ConversationPage({ serverBaseUrl }: ConversationPageProps) {
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           placeholder={
-            consentActive
+            inputLocked
+              ? "Continúa o sal para volver a escribir."
+              : consentActive
               ? "Escribe tu mensaje…"
               : "Da tu consentimiento para escribir…"
           }
-          disabled={!consentActive || sendBusy || conversationLimitHit}
+          disabled={
+            !consentActive || sendBusy || conversationLimitHit || inputLocked
+          }
         />
         <button
           type="submit"

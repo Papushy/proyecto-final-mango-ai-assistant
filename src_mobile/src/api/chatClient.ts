@@ -27,7 +27,7 @@ export type RoutineChange = {
   arguments: Record<string, unknown>;
 };
 
-export type ChatReply = ChatMessage & { flow?: ChatFlow };
+export type ChatReply = ChatMessage & { flow?: ChatFlow; chatId?: string };
 
 export const CONVERSATION_LIMIT_CODE = "conversation_limit";
 
@@ -50,6 +50,7 @@ type ChatResponseBody = {
   };
   flow?: ChatFlow;
   routine?: Routine | null;
+  chat_id?: string;
 };
 
 function detailFromBody(body: unknown): string | undefined {
@@ -198,14 +199,20 @@ export async function sendChatMessage(
   fetchImpl: typeof fetch = fetch,
   timeoutMs = 120_000,
   flow?: Pick<ChatFlow, "intent" | "day">,
+  chatId?: string,
 ): Promise<ChatReply> {
   const reply = await postChat(
     chatEndpoint(baseUrl),
-    { messages, flow },
+    { messages, flow, chat_id: chatId },
     fetchImpl,
     timeoutMs,
   );
-  return { role: "assistant", content: reply.content, flow: reply.flow };
+  return {
+    role: "assistant",
+    content: reply.content,
+    flow: reply.flow,
+    chatId: reply.chat_id,
+  };
 }
 
 /** Responde Sí o No a la pregunta abierta sobre los cambios del flujo. */
@@ -233,12 +240,17 @@ export async function requestRecommendation(
   previous: string[] = [],
   fetchImpl: typeof fetch = fetch,
   timeoutMs = 120_000,
-): Promise<{ content: string; routine: Routine | null }> {
+  chatId?: string,
+): Promise<{ content: string; routine: Routine | null; chatId?: string }> {
   const reply = await postChat(
     `${chatEndpoint(baseUrl)}/recommendation`,
-    { ...form, messages, previous },
+    { ...form, messages, previous, chat_id: chatId },
     fetchImpl,
     timeoutMs,
   );
-  return { content: reply.content, routine: reply.routine ?? null };
+  return {
+    content: reply.content,
+    routine: reply.routine ?? null,
+    chatId: reply.chat_id,
+  };
 }

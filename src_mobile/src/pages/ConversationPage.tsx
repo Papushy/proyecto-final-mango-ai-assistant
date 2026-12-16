@@ -69,6 +69,8 @@ export function ConversationPage({
   const [replacing, setReplacing] = useState(false);
 
   const threadEnd = useRef<HTMLDivElement>(null);
+  // Identificador de esta conversación, para agrupar su consumo de tokens.
+  const chatId = useRef<string | undefined>(undefined);
   // Rutina de cada respuesta que la propuso, para dibujarla igual después.
   const shownRoutines = useRef(new Map<string, Routine>());
 
@@ -142,6 +144,7 @@ export function ConversationPage({
   }
 
   function handleNewConversation() {
+    chatId.current = undefined;
     setMessages([]);
     setDraft("");
     setError(null);
@@ -211,7 +214,11 @@ export function ConversationPage({
         history,
         form,
         previous,
+        fetch,
+        undefined,
+        chatId.current,
       );
+      chatId.current = reply.chatId;
       // Sin rutina sigue el formulario, con el motivo como texto.
       setMessages([...history, { role: "assistant", content: reply.content }]);
       if (reply.routine) {
@@ -267,7 +274,9 @@ export function ConversationPage({
         fetch,
         undefined,
         { intent: flow.intent, day: day || flow.day },
+        chatId.current,
       );
+      chatId.current = reply.chatId;
       setMessages([...history, { role: reply.role, content: reply.content }]);
       setFlow(reply.flow ?? null);
     } catch (caught) {
@@ -344,7 +353,9 @@ export function ConversationPage({
         fetch,
         undefined,
         flow ? { intent: flow.intent, day: flow.day } : undefined,
+        chatId.current,
       );
+      chatId.current = reply.chatId;
       setMessages((current) => [
         ...current,
         { role: reply.role, content: reply.content },

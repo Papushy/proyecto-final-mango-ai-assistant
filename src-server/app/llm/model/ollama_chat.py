@@ -6,7 +6,6 @@ import ollama
 
 from app.services.data_model.chat_message import ChatMessage, ToolCall
 from app.services.data_model.model_reply import ModelReply, ToolDefinition
-from app.services.data_model.token_usage import TokenUsage
 from app.services.model.chat_model import ChatModel
 from app.services.model.errors import (
     ModelNotFoundError,
@@ -64,12 +63,7 @@ class OllamaChatModel(ChatModel):
         content = response.message.content or ""
         if not tool_calls and not content.strip():
             raise RuntimeError("Ollama devolvió una respuesta sin contenido")
-        # Ollama cuenta los tokens del prompt y los generados; faltan si no
-        # llegó a evaluar nada.
-        usage = TokenUsage(
-            response.prompt_eval_count or 0, response.eval_count or 0
-        )
-        return ModelReply(content, tool_calls, usage)
+        return ModelReply(content, tool_calls)
 
 
 def _to_ollama_message(message: ChatMessage) -> dict[str, Any]:

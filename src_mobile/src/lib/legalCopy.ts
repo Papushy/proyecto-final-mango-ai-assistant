@@ -20,3 +20,8 @@ export const DPIA_CLOSE_LABEL = "Cerrar evaluación de impacto";
 
 export const CONSENT_CHECKBOX_LABEL =
   "Consiento el tratamiento de los datos de salud que pueda incluir esta conversación, solo para que el asistente me responda en este dispositivo.";
+
+export const TELEMETRY_CONSENT_LABEL = "Enviar métricas de uso";
+
+export const TELEMETRY_CONSENT_HINT =
+  "Opcional. Envía a PostHog (servidores en la UE) el resultado de cada petición al asistente: completada, fallida o cancelada, la acción, el código de error y la duración. No envía la conversación ni tus rutinas. Puedes desactivarlo cuando quieras.";

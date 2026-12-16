@@ -3,6 +3,7 @@ import {
   CONVERSATION_LIMIT_CODE,
   chatEndpoint,
   sendChangeDecision,
+  sendChatMessage,
   isConversationLimitError,
   userMessageFromChatHttpStatus,
 } from "./chatClient";
@@ -68,5 +69,30 @@ describe("sendChangeDecision", () => {
       changes,
     });
     expect(reply.content).toBe("Hecho");
+  });
+});
+
+describe("consentimiento de métricas", () => {
+  it("solo se envía cuando está activado", async () => {
+    const sent: Record<string, unknown>[] = [];
+    const fetchImpl = (async (_: string, init: RequestInit) => {
+      sent.push(JSON.parse(init.body as string));
+      return new Response(
+        JSON.stringify({ message: { role: "assistant", content: "Hola" } }),
+      );
+    }) as unknown as typeof fetch;
+
+    await sendChatMessage("http://localhost:8000", [], fetchImpl);
+    await sendChatMessage(
+      "http://localhost:8000",
+      [],
+      fetchImpl,
+      undefined,
+      undefined,
+      true,
+    );
+
+    expect(sent[0]).not.toHaveProperty("telemetry_consent");
+    expect(sent[1].telemetry_consent).toBe(true);
   });
 });

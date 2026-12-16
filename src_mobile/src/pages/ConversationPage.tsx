@@ -38,6 +38,14 @@ import {
   savedMessage,
   type RecommendationForm,
 } from "../lib/recommendation";
+import {
+  TELEMETRY_CONSENT_HINT,
+  TELEMETRY_CONSENT_LABEL,
+} from "../lib/legalCopy";
+import {
+  hasTelemetryConsent,
+  setTelemetryConsent,
+} from "../lib/telemetryConsent";
 import { getServerBaseUrl } from "../lib/serverConfig";
 import { weekdayLabel } from "../lib/weekdays";
 
@@ -69,8 +77,8 @@ export function ConversationPage({
   const [replacing, setReplacing] = useState(false);
 
   const threadEnd = useRef<HTMLDivElement>(null);
-  // Identificador de esta conversación, para agrupar su consumo de tokens.
-  const chatId = useRef<string | undefined>(undefined);
+  // Métricas de uso: desactivadas hasta que la persona las active.
+  const [telemetry, setTelemetry] = useState(false);
   // Rutina de cada respuesta que la propuso, para dibujarla igual después.
   const shownRoutines = useRef(new Map<string, Routine>());
 
@@ -119,6 +127,24 @@ export function ConversationPage({
     void refreshConsent();
   }, [refreshConsent]);
 
+  useEffect(() => {
+    void hasTelemetryConsent()
+      .then(setTelemetry)
+      .catch(() => setTelemetry(false));
+  }, []);
+
+  async function handleTelemetry(granted: boolean) {
+    setError(null);
+    // Retirar surte efecto aunque falle el guardado.
+    setTelemetry(false);
+    try {
+      await setTelemetryConsent(granted);
+      setTelemetry(granted);
+    } catch {
+      setError("No se pudo guardar la preferencia de métricas.");
+    }
+  }
+
   async function handleGrantConsent() {
     setConsentBusy(true);
     setError(null);
@@ -144,7 +170,6 @@ export function ConversationPage({
   }
 
   function handleNewConversation() {
-    chatId.current = undefined;
     setMessages([]);
     setDraft("");
     setError(null);
@@ -216,9 +241,8 @@ export function ConversationPage({
         previous,
         fetch,
         undefined,
-        chatId.current,
+        telemetry,
       );
-      chatId.current = reply.chatId;
       // Sin rutina sigue el formulario, con el motivo como texto.
       setMessages([...history, { role: "assistant", content: reply.content }]);
       if (reply.routine) {
@@ -274,9 +298,8 @@ export function ConversationPage({
         fetch,
         undefined,
         { intent: flow.intent, day: day || flow.day },
-        chatId.current,
+        telemetry,
       );
-      chatId.current = reply.chatId;
       setMessages([...history, { role: reply.role, content: reply.content }]);
       setFlow(reply.flow ?? null);
     } catch (caught) {
@@ -299,6 +322,9 @@ export function ConversationPage({
         await getServerBaseUrl(),
         flow,
         accept,
+        fetch,
+        undefined,
+        telemetry,
       );
       setMessages((current) => [
         ...current,
@@ -353,9 +379,8 @@ export function ConversationPage({
         fetch,
         undefined,
         flow ? { intent: flow.intent, day: flow.day } : undefined,
-        chatId.current,
+        telemetry,
       );
-      chatId.current = reply.chatId;
       setMessages((current) => [
         ...current,
         { role: reply.role, content: reply.content },
@@ -426,6 +451,15 @@ export function ConversationPage({
       </header>
 
       <ChatLegalNotices>
+        <label className="chat-consent__checkbox">
+          <input
+            type="checkbox"
+            checked={telemetry}
+            onChange={(e) => void handleTelemetry(e.target.checked)}
+          />
+          <span>{TELEMETRY_CONSENT_LABEL}</span>
+        </label>
+        <p className="support">{TELEMETRY_CONSENT_HINT}</p>
         {consentActive && !consentBusy ? (
           <>
             <p className="support">Consentimiento activo para esta conversación.</p>

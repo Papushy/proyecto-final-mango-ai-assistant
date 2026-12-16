@@ -27,7 +27,7 @@ export type RoutineChange = {
   arguments: Record<string, unknown>;
 };
 
-export type ChatReply = ChatMessage & { flow?: ChatFlow; chatId?: string };
+export type ChatReply = ChatMessage & { flow?: ChatFlow };
 
 export const CONVERSATION_LIMIT_CODE = "conversation_limit";
 
@@ -50,7 +50,6 @@ type ChatResponseBody = {
   };
   flow?: ChatFlow;
   routine?: Routine | null;
-  chat_id?: string;
 };
 
 function detailFromBody(body: unknown): string | undefined {
@@ -199,11 +198,11 @@ export async function sendChatMessage(
   fetchImpl: typeof fetch = fetch,
   timeoutMs = 120_000,
   flow?: Pick<ChatFlow, "intent" | "day">,
-  chatId?: string,
+  telemetryConsent = false,
 ): Promise<ChatReply> {
   const reply = await postChat(
     chatEndpoint(baseUrl),
-    { messages, flow, chat_id: chatId },
+    { messages, flow, telemetry_consent: telemetryConsent || undefined },
     fetchImpl,
     timeoutMs,
   );
@@ -211,7 +210,6 @@ export async function sendChatMessage(
     role: "assistant",
     content: reply.content,
     flow: reply.flow,
-    chatId: reply.chat_id,
   };
 }
 
@@ -222,11 +220,19 @@ export async function sendChangeDecision(
   accept: boolean,
   fetchImpl: typeof fetch = fetch,
   timeoutMs = 30_000,
+  telemetryConsent = false,
 ): Promise<ChatReply> {
   const { intent, step, day, changes } = flow;
   const reply = await postChat(
     `${chatEndpoint(baseUrl)}/changes`,
-    { intent, step, day, accept, changes },
+    {
+      intent,
+      step,
+      day,
+      accept,
+      changes,
+      telemetry_consent: telemetryConsent || undefined,
+    },
     fetchImpl,
     timeoutMs,
   );
@@ -240,17 +246,21 @@ export async function requestRecommendation(
   previous: string[] = [],
   fetchImpl: typeof fetch = fetch,
   timeoutMs = 120_000,
-  chatId?: string,
-): Promise<{ content: string; routine: Routine | null; chatId?: string }> {
+  telemetryConsent = false,
+): Promise<{ content: string; routine: Routine | null }> {
   const reply = await postChat(
     `${chatEndpoint(baseUrl)}/recommendation`,
-    { ...form, messages, previous, chat_id: chatId },
+    {
+      ...form,
+      messages,
+      previous,
+      telemetry_consent: telemetryConsent || undefined,
+    },
     fetchImpl,
     timeoutMs,
   );
   return {
     content: reply.content,
     routine: reply.routine ?? null,
-    chatId: reply.chat_id,
   };
 }

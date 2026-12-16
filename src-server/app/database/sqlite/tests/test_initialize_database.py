@@ -19,7 +19,6 @@ ALL_TABLES = sorted(
         "catalogo_articulaciones",
         "catalogo_ejercicios",
         "catalogo_grupos_secundarios",
-        "consumo_chats",
         "ejercicios",
         "rutinas",
     ]

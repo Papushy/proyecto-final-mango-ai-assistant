@@ -9,10 +9,11 @@ El servidor usa la variante completa, con cuatro capas: tiene reglas de negocio 
 | Rol | Ruta o glob | Notas |
 | --- | --- | --- |
 | Presentación | `src-server/app/api/` | Rutas de FastAPI; modelos Pydantic en `api/model/`; solo invoca servicios de la Aplicación; no importa `app/domain/`, `app/database/`, `app/llm/`, `ollama` ni `sqlite3` |
-| Aplicación | `src-server/app/services/` | Casos de uso; servicios que invoca la presentación y puertos del modelo y del consumo en `services/model/`; funciones del agente en `services/chat_tools.py`; transferencias en `services/data_model/`; no importa FastAPI, `ollama`, `sqlite3`, `app/database/` ni `app/llm/` |
+| Aplicación | `src-server/app/services/` | Casos de uso; servicios que invoca la presentación y puertos del modelo y de las métricas en `services/model/`; funciones del agente en `services/chat_tools.py`; transferencias en `services/data_model/`; no importa FastAPI, `ollama`, `sqlite3`, `posthog`, `app/database/`, `app/llm/` ni `app/telemetry/` |
 | Dominio | `src-server/app/domain/` | Tipos de rutinas en `domain/data_model/`; errores de dominio y repositorios (`TrainingReader`, `TrainingWriter`) en `domain/model/`; reglas puras sin entrada ni salida; no importa ninguna otra capa ni librerías |
 | Infraestructura | `src-server/app/llm/` | Adaptador de Ollama en `llm/model/`; implementa el puerto del modelo de la Aplicación |
-| Infraestructura | `src-server/app/database/` | Dataclasses en `data_model/`, funciones de base en `dao/`, adaptadores en `model/` que implementan los repositorios de lectura y escritura del Dominio y el puerto del consumo de la Aplicación: el de lectura abre la base en modo solo lectura, el de escritura en lectura y escritura sin crearla, con una transacción por cambio, y el del consumo en lectura y escritura para guardar y en solo lectura para consultar, SQL en `sqlite/query/<tabla>/`, con los esquemas numerados y aplicados en orden; la versión del esquema se guarda en la base (`user_version`) y una base existente recibe los esquemas pendientes sin perder rutinas; fichero SQLite en `data/`, fuera del repositorio |
+| Infraestructura | `src-server/app/database/` | Dataclasses en `data_model/`, funciones de base en `dao/`, adaptadores en `model/` que implementan los repositorios de lectura y escritura del Dominio: el de lectura abre la base en modo solo lectura, el de escritura en lectura y escritura sin crearla, con una transacción por cambio, SQL en `sqlite/query/<tabla>/`, con los esquemas numerados y aplicados en orden; la versión del esquema se guarda en la base (`user_version`) y una base existente recibe los esquemas pendientes sin perder rutinas; fichero SQLite en `data/`, fuera del repositorio |
+| Infraestructura | `src-server/app/telemetry/` | Adaptador de PostHog en `telemetry/model/`; implementa el puerto de métricas de la Aplicación |
 | Shared | No aplica | |
 | Platform | No aplica | |
 | Raíz de composición | `src-server/app/application.py` | Crea la app de FastAPI, activa CORS para la WebView de Tauri y Vite, y conecta las piezas. `uvicorn main:app` resuelve `app` por `src-server/main.py`, que solo la reexporta |
@@ -28,7 +29,6 @@ src-server/app/
   api/                    presentación: rutas
     chat.py               conversación (`POST /chat`)
     routines.py           REST de rutinas (`/routines`)
-    usage.py              consumo de tokens (`GET /usage`, `GET /usage/{chat_id}`)
     dependencies.py       dependencias compartidas de lectura y escritura
     model/                modelos Pydantic
     tests/
@@ -39,8 +39,8 @@ src-server/app/
     routine_changes.py    cambios de rutinas con confirmación
     routine_review.py     ajuste temporal y cambios preguntados uno a uno
     routine_recommendation.py  rutina recomendada a partir del formulario
-    data_model/           transferencias de la conversación, de las rutinas y del consumo
-    model/                `ChatService`, `RoutineService` y `UsageService`, puertos del modelo y del consumo (`UsageStore`), `RoutineMapping`, `MeteredChatModel`, `PendingChanges` y excepciones
+    data_model/           transferencias de la conversación, de las rutinas y de las métricas
+    model/                `ChatService` y `RoutineService`, puertos del modelo y de las métricas (`AgentTelemetry`), `RoutineMapping`, `PendingChanges` y excepciones
     tests/
   domain/                 dominio: reglas del negocio
     joint_safety.py       articulaciones a evitar y comprobación de propuestas
@@ -52,12 +52,14 @@ src-server/app/
   llm/                    infraestructura del modelo
     model/                adaptador de Ollama
     tests/
+  telemetry/              infraestructura de las métricas
+    model/                adaptador de PostHog
   database/               infraestructura de la base
     data/                 fichero SQLite, fuera del repositorio
-    data_model/           filas de rutinas, ejercicios, catálogo y consumo
+    data_model/           filas de rutinas, ejercicios, catálogo
     dao/                  funciones de base
       tests/
-    model/                adaptadores de los puertos de lectura, de escritura y del consumo (`SqliteUsageStore`)
+    model/                adaptadores de los puertos de lectura y de escritura
       tests/
     sqlite/
       initialize.py       arranque de la base y migraciones
@@ -142,7 +144,7 @@ Los identificadores del código van en inglés. La spec y la documentación nomb
 
 **Cambios uno a uno** (`src-server/app/services/routine_review.py`): en el flujo de modificar, una llamada corta al modelo, con la rutina guardada y solo las funciones de cambiar, quitar y añadir ejercicio y editar la rutina, extrae lo que pide el usuario. Nada se guarda: la respuesta lleva `flow` en paso `review`, con los cambios pendientes y la pregunta por el primero. La app responde a `POST /chat/changes` (`accept` y la lista), que aplica o descarta el primero sin llamar al modelo y pregunta por el siguiente. El servidor no guarda estado: los pendientes viajan en la petición, así que salir del flujo los descarta. En el flujo de adaptar, la misma llamada extrae el ajuste; la respuesta enseña la rutina ajustada sin guardar, en paso `offer`: con No termina y con Sí empieza la revisión uno a uno. Si el usuario declaró dolor en una articulación, el ajuste quita además los ejercicios del catálogo que la cargan.
 
-**Consumo de tokens** (`src-server/app/api/usage.py`, prefijo `/usage`): `POST /chat` acepta un `chat_id` (UUID) opcional; sin él abre un chat nuevo y lo devuelve en la respuesta. El adaptador de Ollama lee `prompt_eval_count` y `eval_count` de cada llamada, `MeteredChatModel` las suma por petición y `UsageStore` las acumula por chat en la tabla `consumo_chats` (esquema 005). `GET /usage` devuelve el total de todos los chats y el de cada uno; `GET /usage/{chat_id}`, el de un chat (404 si no tiene). Solo se guardan números, el identificador y la fecha UTC de la última actualización, nunca texto de la conversación; si guardar falla, el chat responde igual y se registra solo el tipo de error. La app móvil (`src_mobile/src/api/chatClient.ts`) aún no reenvía `chat_id`: hasta que lo haga, cada mensaje cuenta como un chat nuevo y solo el total es fiable, no el desglose por chat.
+**Métricas de uso** (`src-server/app/telemetry/`): la petición lleva `telemetry_consent`; con él, `ChatService` entrega al puerto `AgentTelemetry` el resultado (completada, fallida o cancelada), la acción, el código de error y la duración, y `PosthogTelemetry` lo envía como evento anónimo con una lista cerrada de propiedades. Sin `MANGO_POSTHOG_KEY` no se envía nada, y un fallo al enviar no afecta al chat.
 
 ## Errores de dominio
 
@@ -151,7 +153,7 @@ Los identificadores del código van en inglés. La spec y la documentación nomb
 
 ## Verificación de fronteras
 
-- Herramienta: ninguna. Un test de pytest comprueba los imports prohibidos de `domain/`, `services/`, `api/`, `database/` y `llm/`.
+- Herramienta: ninguna. Un test de pytest comprueba los imports prohibidos de `domain/`, `services/`, `api/`, `database/`, `llm/` y `telemetry/`.
 - Comando: desde `src-server/`, `.venv/Scripts/python -m pytest -q app/tests/test_layer_boundaries.py`, que también corre con la suite entera.
 
 ## Excepciones y decisiones

@@ -94,16 +94,19 @@ export function RecommendationFormPanel({
 
   return (
     <section className="chat-flow" aria-label="Nueva rutina">
-      <p className="chat-flow__title">Nueva rutina</p>
-      <p className="chat-bubble__text">{intro}</p>
+      <h2 className="chat-flow__heading">Nueva rutina</h2>
+      <p className="message__text">{intro}</p>
       <div className="chat-flow__fields">
         {select("Día", "day", DAYS)}
         {select("Objetivo", "objective", OBJECTIVES)}
         {multiSelect("Material", "equipment", EQUIPMENT)}
         {select("Nivel", "level", LEVELS)}
         {multiSelect("Grupos musculares", "muscle_groups", MUSCLE_GROUPS)}
-        {multiSelect("Músculos lesionados (opcional)", "injured_muscles", MUSCLE_GROUPS)}
-        {multiSelect("Articulaciones lesionadas (opcional)", "injured_joints", JOINTS)}
+        <details className="disclosure">
+          <summary>Añadir lesiones (opcional)</summary>
+          {multiSelect("Músculos lesionados (opcional)", "injured_muscles", MUSCLE_GROUPS)}
+          {multiSelect("Articulaciones lesionadas (opcional)", "injured_joints", JOINTS)}
+        </details>
       </div>
       <div className="button-row">
         <button
@@ -114,7 +117,7 @@ export function RecommendationFormPanel({
         >
           {busy ? "Preparando…" : "Recomendar"}
         </button>
-        <button type="button" className="button button--ghost" disabled={busy} onClick={onExit}>
+        <button type="button" className="button button--text" disabled={busy} onClick={onExit}>
           Salir
         </button>
       </div>
@@ -159,7 +162,7 @@ export function RecommendationActions({
         </button>
         <button
           type="button"
-          className="button button--ghost"
+          className="button button--text"
           disabled={busy}
           onClick={replaceDay ? onKeep : onDiscard}
         >
@@ -168,7 +171,7 @@ export function RecommendationActions({
         {replaceDay ? null : (
           <button
             type="button"
-            className="button button--ghost"
+            className="button button--text"
             disabled={busy || retryDisabled}
             onClick={onRetry}
           >

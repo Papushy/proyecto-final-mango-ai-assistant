@@ -55,11 +55,11 @@ export function ServerUrlPanel({ onSaved }: ServerUrlPanelProps) {
   }
 
   return (
-    <section className="settings-panel" aria-labelledby="server-url-heading">
-      <h2 id="server-url-heading">Servidor</h2>
-      <p className="settings-panel__hint">
+    <details className="disclosure server-panel">
+      <summary>Servidor</summary>
+      <p className="support">
         URL base del backend Mango. Valor actual:{" "}
-        <span className="settings-panel__current">{saved}</span>
+        <span className="server-panel__current">{saved}</span>
       </p>
       <form className="settings-form" onSubmit={handleSubmit}>
         <label className="settings-form__label" htmlFor="server-url">
@@ -86,7 +86,7 @@ export function ServerUrlPanel({ onSaved }: ServerUrlPanelProps) {
           {error}
         </p>
       ) : null}
-      {status ? <p className="form-message form-message--ok">{status}</p> : null}
-    </section>
+      {status ? <p className="form-message" role="status">{status}</p> : null}
+    </details>
   );
 }

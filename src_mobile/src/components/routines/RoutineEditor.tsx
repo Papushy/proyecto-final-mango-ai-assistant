@@ -17,6 +17,8 @@ import {
   UNSAVED_WEEKDAY_MESSAGE,
 } from "../../lib/routineView";
 import { WEEKDAYS, weekdayLabel } from "../../lib/weekdays";
+import { ExerciseSummary } from "../ExerciseSummary";
+import { RowMenu } from "../RowMenu";
 import { ExerciseForm } from "./ExerciseForm";
 
 type RoutineEditorProps = {
@@ -211,22 +213,70 @@ export function RoutineEditor({
     setExercises((prev) => prev.filter((_, i) => i !== index));
   }
 
+  // En una rutina nueva la acción principal es crearla.
+  const creating = mode === "create";
+
+  const metaFields = (
+    <>
+      {creating && freeWeekdays.length > 1 ? (
+        <label className="field">
+          <span>Día</span>
+          <select
+            value={createWeekday}
+            onChange={(e) => setCreateWeekday(e.target.value)}
+            disabled={busy}
+          >
+            {freeWeekdays.map((day) => (
+              <option key={day} value={day}>
+                {weekdayLabel(day)}
+              </option>
+            ))}
+          </select>
+        </label>
+      ) : null}
+      <label className="field">
+        <span>Nombre</span>
+        <input
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          disabled={busy}
+        />
+      </label>
+      {!creating ? (
+        <label className="field">
+          <span>Día</span>
+          <select
+            value={newWeekday}
+            onChange={(e) => setNewWeekday(e.target.value)}
+            disabled={busy}
+          >
+            {weekdayOptions.map((day) => (
+              <option key={day} value={day}>
+                {weekdayLabel(day)}
+              </option>
+            ))}
+          </select>
+        </label>
+      ) : null}
+    </>
+  );
+
   return (
-    <div className="routine-editor">
-      <header className="routine-editor__header">
-        <h2 className="routine-editor__title">
-          {mode === "create"
-            ? `Nueva rutina (${weekdayLabel(createWeekday)})`
-            : `Editar ${weekdayLabel(routine?.weekday ?? createWeekday)}`}
-        </h2>
+    <div className="screen">
+      <header className="screen-header">
         <button
           type="button"
-          className="button button--ghost button--small"
+          className="button button--text"
           onClick={onCancel}
           disabled={busy}
         >
           Volver
         </button>
+        <h1>
+          {creating
+            ? "Nueva rutina"
+            : weekdayLabel(routine?.weekday ?? createWeekday)}
+        </h1>
       </header>
 
       {error ? (
@@ -235,139 +285,51 @@ export function RoutineEditor({
         </p>
       ) : null}
 
-      <form
-        className="routine-meta-form"
-        onSubmit={mode === "create" ? handleCreate : handlePatchMetadata}
-      >
-        {mode === "create" && freeWeekdays.length > 1 ? (
-          <>
-            <label className="settings-form__label" htmlFor="create-weekday">
-              Día
-            </label>
-            <select
-              id="create-weekday"
-              className="settings-form__input"
-              value={createWeekday}
-              onChange={(e) => setCreateWeekday(e.target.value)}
-              disabled={busy}
-            >
-              {freeWeekdays.map((day) => (
-                <option key={day} value={day}>
-                  {weekdayLabel(day)}
-                </option>
-              ))}
-            </select>
-          </>
-        ) : null}
-        <label className="settings-form__label" htmlFor="routine-name">
-          Nombre
-        </label>
-        <input
-          id="routine-name"
-          className="settings-form__input"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          disabled={busy}
-        />
-        {mode === "edit" ? (
-          <>
-            <label className="settings-form__label" htmlFor="routine-weekday">
-              Día
-            </label>
-            <select
-              id="routine-weekday"
-              className="settings-form__input"
-              value={newWeekday}
-              onChange={(e) => setNewWeekday(e.target.value)}
-              disabled={busy}
-            >
-              {weekdayOptions.map((day) => (
-                <option key={day} value={day}>
-                  {weekdayLabel(day)}
-                </option>
-              ))}
-            </select>
-            <button
-              type="submit"
-              className="button button--secondary"
-              disabled={busy}
-            >
-              Guardar nombre y día
-            </button>
-          </>
-        ) : (
-          <button
-            type="submit"
-            className="button button--primary"
-            disabled={busy}
-          >
-            Crear rutina
-          </button>
-        )}
-      </form>
+      {creating ? (
+        <form id="new-routine" className="stack" onSubmit={handleCreate}>
+          {metaFields}
+        </form>
+      ) : null}
 
-      <section className="routine-exercises" aria-labelledby="exercises-heading">
-        <div className="routine-exercises__header">
-          <h3 id="exercises-heading">Ejercicios</h3>
-          {!addingExercise && editingPosition === null ? (
-            <button
-              type="button"
-              className="button button--secondary button--small"
-              onClick={() => setAddingExercise(true)}
-              disabled={busy || weekdayUnsaved || atExerciseLimit}
-            >
-              Añadir
-            </button>
-          ) : null}
-        </div>
+      <section className="stack" aria-labelledby="exercises-heading">
+        <h2 id="exercises-heading">Ejercicios</h2>
 
-        <ul className="routine-exercises__list">
+        <ul className="rows">
           {exercises.map((exercise, index) => {
             const position = index + 1;
             const isEditing = editingPosition === position;
             return (
-              <li key={`${exercise.name}-${position}`} className="exercise-card">
+              <li key={`${exercise.name}-${position}`} className="row">
                 {isEditing && !weekdayUnsaved ? (
                   <ExerciseForm
                     submitLabel="Guardar ejercicio"
                     initial={exercise}
                     busy={busy}
+                    secondary={creating}
                     onCancel={() => setEditingPosition(null)}
                     onSubmit={(next) => handleUpdateExercise(position, next)}
                   />
                 ) : (
                   <>
-                    <div className="exercise-card__body">
-                      <p className="exercise-card__name">{exercise.name}</p>
-                      <p className="exercise-card__meta">
-                        {exercise.sets}×{exercise.reps}
-                        {exercise.weight_kg != null
-                          ? ` · ${exercise.weight_kg} kg`
-                          : ""}
-                      </p>
-                    </div>
-                    <div className="button-row button-row--tight">
-                      <button
-                        type="button"
-                        className="button button--ghost button--small"
-                        onClick={() => setEditingPosition(position)}
-                        disabled={busy || weekdayUnsaved}
-                      >
-                        Editar
-                      </button>
-                      <button
-                        type="button"
-                        className="button button--danger button--small"
-                        onClick={() =>
-                          mode === "create"
-                            ? removeLocalExercise(index)
-                            : handleRemoveExercise(position)
-                        }
-                        disabled={busy || weekdayUnsaved}
-                      >
-                        Quitar
-                      </button>
-                    </div>
+                    <ExerciseSummary exercise={exercise} />
+                    <RowMenu
+                      label={`Acciones de ${exercise.name}`}
+                      disabled={busy || weekdayUnsaved}
+                      items={[
+                        {
+                          label: "Editar",
+                          onSelect: () => setEditingPosition(position),
+                        },
+                        {
+                          label: "Quitar",
+                          danger: true,
+                          onSelect: () =>
+                            creating
+                              ? removeLocalExercise(index)
+                              : void handleRemoveExercise(position),
+                        },
+                      ]}
+                    />
                   </>
                 )}
               </li>
@@ -387,23 +349,55 @@ export function RoutineEditor({
         ) : null}
 
         {exercises.length === 0 ? (
-          <p className="routine-exercises__empty">Sin ejercicios todavía.</p>
+          <p className="support">Sin ejercicios todavía.</p>
         ) : null}
 
         {addingExercise && !weekdayUnsaved && !atExerciseLimit ? (
           <ExerciseForm
-            submitLabel={mode === "create" ? "Añadir a la lista" : "Añadir al servidor"}
+            submitLabel={creating ? "Añadir a la lista" : "Añadir al servidor"}
             busy={busy}
+            secondary={creating}
             onCancel={() => setAddingExercise(false)}
             onSubmit={handleAddExercise}
           />
         ) : null}
+        {!addingExercise && editingPosition === null ? (
+          <button
+            type="button"
+            className={`button ${creating ? "button--text" : "button--primary"}`}
+            onClick={() => setAddingExercise(true)}
+            disabled={busy || weekdayUnsaved || atExerciseLimit}
+          >
+            Añadir ejercicio
+          </button>
+        ) : null}
       </section>
 
-      {mode === "edit" && routine ? (
+      {creating ? (
+        <button
+          type="submit"
+          form="new-routine"
+          className="button button--primary"
+          disabled={busy}
+        >
+          Crear rutina
+        </button>
+      ) : (
+        <details className="disclosure" open={weekdayUnsaved || undefined}>
+          <summary>Cambiar nombre o día</summary>
+          <form className="stack" onSubmit={handlePatchMetadata}>
+            {metaFields}
+            <button type="submit" className="button button--text" disabled={busy}>
+              Guardar nombre y día
+            </button>
+          </form>
+        </details>
+      )}
+
+      {!creating && routine ? (
         <button
           type="button"
-          className="button button--danger"
+          className="button button--text button--danger"
           onClick={handleDeleteRoutine}
           disabled={busy}
         >

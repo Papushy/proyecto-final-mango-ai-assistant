@@ -66,7 +66,7 @@ export function ChatFlowPanel({
             </button>
             <button
               type="button"
-              className="button button--ghost"
+              className="button button--text"
               disabled={busy}
               onClick={() => onDecide(false)}
             >
@@ -76,7 +76,7 @@ export function ChatFlowPanel({
         ) : null}
         <button
           type="button"
-          className="button button--ghost"
+          className="button button--text"
           disabled={busy && asksYesNo}
           onClick={onExit}
         >

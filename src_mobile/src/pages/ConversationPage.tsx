@@ -1,4 +1,4 @@
-import { FormEvent, useCallback, useEffect, useState } from "react";
+import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, formatApiError } from "../api/apiError";
 import {
   isConversationLimitError,
@@ -18,6 +18,7 @@ import { ChatConsentPanel } from "../components/ChatConsentPanel";
 import { ChatFlowPanel } from "../components/ChatFlowPanel";
 import { ChatLegalNotices } from "../components/ChatLegalNotices";
 import { DeleteRoutinePopup } from "../components/DeleteRoutinePopup";
+import { ExerciseSummary } from "../components/ExerciseSummary";
 import {
   RecommendationActions,
   RecommendationFormPanel,
@@ -38,6 +39,7 @@ import {
   type RecommendationForm,
 } from "../lib/recommendation";
 import { getServerBaseUrl } from "../lib/serverConfig";
+import { weekdayLabel } from "../lib/weekdays";
 
 type ConversationPageProps = {
   serverBaseUrl?: string;
@@ -45,6 +47,9 @@ type ConversationPageProps = {
 };
 
 type Proposal = { form: RecommendationForm; routine: Routine };
+
+// Bloque del servidor que repite en texto la rutina propuesta.
+const PROPOSAL_PREFIX = "Rutina recomendada (todavía no está guardada):";
 
 export function ConversationPage({
   serverBaseUrl,
@@ -62,6 +67,22 @@ export function ConversationPage({
   // Rutina recomendada a la espera de Sí, No u otra. Solo en memoria.
   const [proposal, setProposal] = useState<Proposal | null>(null);
   const [replacing, setReplacing] = useState(false);
+
+  const threadEnd = useRef<HTMLDivElement>(null);
+  // Rutina de cada respuesta que la propuso, para dibujarla igual después.
+  const shownRoutines = useRef(new Map<string, Routine>());
+
+  useEffect(() => {
+    if (!messages.length) {
+      return;
+    }
+    const routine = [...document.querySelectorAll(".proposal")].pop();
+    if (proposal && routine) {
+      routine.scrollIntoView({ block: "start" });
+    } else {
+      threadEnd.current?.scrollIntoView({ block: "end" });
+    }
+  }, [messages, flow, proposal]);
 
   const refreshBaseUrl = useCallback(async () => {
     try {
@@ -193,6 +214,9 @@ export function ConversationPage({
       );
       // Sin rutina sigue el formulario, con el motivo como texto.
       setMessages([...history, { role: "assistant", content: reply.content }]);
+      if (reply.routine) {
+        shownRoutines.current.set(reply.content, reply.routine);
+      }
       setProposal(reply.routine ? { form, routine: reply.routine } : null);
     } catch (caught) {
       const chatError = caught as ChatRequestError;
@@ -348,32 +372,66 @@ export function ConversationPage({
     conversationLimitHit ||
     inputLocked;
 
+  // La propuesta se muestra como lista; los avisos del mensaje se conservan.
+  function renderContent(content: string) {
+    const blocks = content.split("\n\n");
+    const routine = shownRoutines.current.get(content);
+    if (
+      !routine ||
+      !blocks.some((block) => block.startsWith(PROPOSAL_PREFIX))
+    ) {
+      return <p className="message__text">{content}</p>;
+    }
+    const { name, weekday, exercises } = routine;
+    const pending = proposal?.routine === routine;
+    return blocks.map((block, index) =>
+      block.startsWith(PROPOSAL_PREFIX) ? (
+        <div key={index} className="proposal">
+          <h2 className="proposal__name">{name}</h2>
+          <p className="support">
+            {weekdayLabel(weekday)}
+            {pending ? ", todavía sin guardar" : ""}
+          </p>
+          <ul className="rows">
+            {exercises.map((exercise) => (
+              <li key={exercise.name} className="row">
+                <ExerciseSummary exercise={exercise} />
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : (
+        <p key={index} className="message__text">
+          {block}
+        </p>
+      ),
+    );
+  }
+
   return (
     <section className="screen conversation-screen" aria-labelledby="conversation-heading">
       <header className="screen-header">
         <h1 id="conversation-heading">Conversación</h1>
-        <p className="screen-subtitle">
-          Habla con el asistente para planificar y adaptar tu entrenamiento.
-        </p>
       </header>
 
-      <ChatLegalNotices />
+      <ChatLegalNotices>
+        {consentActive && !consentBusy ? (
+          <>
+            <p className="support">Consentimiento activo para esta conversación.</p>
+            <button
+              type="button"
+              className="button button--text button--danger"
+              onClick={() => void handleWithdrawConsent()}
+            >
+              Retirar consentimiento
+            </button>
+          </>
+        ) : null}
+      </ChatLegalNotices>
 
       {consentBusy ? (
-        <p className="chat-status">Cargando preferencias…</p>
-      ) : consentActive ? (
-        <div className="chat-consent-active">
-          <p className="chat-status chat-status--ok">Consentimiento activo para esta conversación.</p>
-          <button
-            type="button"
-            className="button button--ghost"
-            onClick={() => void handleWithdrawConsent()}
-            disabled={consentBusy}
-          >
-            Retirar consentimiento
-          </button>
-        </div>
-      ) : (
+        <p className="support">Cargando preferencias…</p>
+      ) : consentActive ? null : (
         <ChatConsentPanel onGrant={handleGrantConsent} busy={consentBusy} />
       )}
 
@@ -389,16 +447,12 @@ export function ConversationPage({
             {visibleMessages.map((message, index) => (
               <li
                 key={`${message.role}-${index}-${message.content.slice(0, 24)}`}
-                className={
-                  message.role === "user"
-                    ? "chat-bubble chat-bubble--user"
-                    : "chat-bubble chat-bubble--assistant"
-                }
+                className={`message message--${message.role}`}
               >
-                <span className="chat-bubble__role">
-                  {message.role === "user" ? "Tú" : "Asistente"}
+                <span className="visually-hidden">
+                  {message.role === "user" ? "Tú: " : "Asistente: "}
                 </span>
-                <p className="chat-bubble__text">{message.content}</p>
+                {renderContent(message.content)}
               </li>
             ))}
           </ul>
@@ -448,43 +502,15 @@ export function ConversationPage({
         />
       ) : null}
 
-      <form className="chat-composer" onSubmit={(e) => void handleSend(e)}>
-        <label className="visually-hidden" htmlFor="chat-input">
-          Mensaje
-        </label>
-        <textarea
-          id="chat-input"
-          className="chat-composer__input"
-          rows={3}
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          placeholder={
-            inputLocked
-              ? "Termina o sal del paso actual para escribir."
-              : consentActive
-              ? "Escribe tu mensaje…"
-              : "Da tu consentimiento para escribir…"
-          }
-          disabled={
-            !consentActive || sendBusy || conversationLimitHit || inputLocked
-          }
-        />
-        <button
-          type="submit"
-          className="button button--primary"
-          disabled={sendDisabled}
-        >
-          {sendBusy ? "Enviando…" : "Enviar"}
-        </button>
-      </form>
+      <div ref={threadEnd} className="chat-thread__end" />
 
-      {error ? (
-        <p className="form-message form-message--error" role="alert">
-          {error}
-        </p>
-      ) : null}
-      {conversationLimitHit ? (
-        <div className="chat-limit-recovery">
+      <div className="chat-dock">
+        {error ? (
+          <p className="form-message form-message--error" role="alert">
+            {error}
+          </p>
+        ) : null}
+        {conversationLimitHit ? (
           <button
             type="button"
             className="button button--primary"
@@ -492,8 +518,37 @@ export function ConversationPage({
           >
             Nueva conversación
           </button>
-        </div>
-      ) : null}
+        ) : null}
+        <form className="chat-composer" onSubmit={(e) => void handleSend(e)}>
+          <label className="visually-hidden" htmlFor="chat-input">
+            Mensaje
+          </label>
+          <textarea
+            id="chat-input"
+            className="chat-composer__input"
+            rows={1}
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            placeholder={
+              inputLocked
+                ? "Termina o sal del paso actual para escribir."
+                : consentActive
+                ? "Escribe tu mensaje…"
+                : "Da tu consentimiento para escribir…"
+            }
+            disabled={
+              !consentActive || sendBusy || conversationLimitHit || inputLocked
+            }
+          />
+          <button
+            type="submit"
+            className="button button--text"
+            disabled={sendDisabled}
+          >
+            {sendBusy ? "Enviando…" : "Enviar"}
+          </button>
+        </form>
+      </div>
     </section>
   );
 }

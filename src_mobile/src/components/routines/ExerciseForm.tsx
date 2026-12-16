@@ -8,6 +8,8 @@ type ExerciseFormProps = {
   busy?: boolean;
   onSubmit: (exercise: RoutineExercise) => void | Promise<void>;
   onCancel?: () => void;
+  /** Sin relleno cuando otra acción es la principal. */
+  secondary?: boolean;
 };
 
 export function ExerciseForm({
@@ -16,6 +18,7 @@ export function ExerciseForm({
   busy = false,
   onSubmit,
   onCancel,
+  secondary = false,
 }: ExerciseFormProps) {
   const [name, setName] = useState(initial?.name ?? "");
   const [sets, setSets] = useState(String(initial?.sets ?? 3));
@@ -89,7 +92,7 @@ export function ExerciseForm({
         </div>
         <div className="exercise-form__field">
           <label className="settings-form__label" htmlFor="exercise-reps">
-            Reps
+            Repeticiones
           </label>
           <input
             id="exercise-reps"
@@ -119,7 +122,7 @@ export function ExerciseForm({
         {onCancel ? (
           <button
             type="button"
-            className="button button--ghost"
+            className="button button--text"
             onClick={onCancel}
             disabled={busy}
           >
@@ -128,7 +131,7 @@ export function ExerciseForm({
         ) : null}
         <button
           type="submit"
-          className="button button--primary"
+          className={`button ${secondary ? "button--text" : "button--primary"}`}
           disabled={busy}
         >
           {submitLabel}

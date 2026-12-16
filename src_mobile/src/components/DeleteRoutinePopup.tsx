@@ -46,7 +46,7 @@ export function DeleteRoutinePopup({
       <div className="button-row">
         <button
           type="button"
-          className="button button--primary"
+          className="button button--danger-fill"
           disabled={busy}
           onClick={onConfirm}
         >
@@ -54,7 +54,7 @@ export function DeleteRoutinePopup({
         </button>
         <button
           type="button"
-          className="button button--ghost"
+          className="button button--text"
           disabled={busy}
           onClick={onCancel}
           autoFocus

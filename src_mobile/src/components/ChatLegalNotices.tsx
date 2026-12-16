@@ -28,28 +28,30 @@ export function ChatLegalNotices() {
 
   return (
     <div className="chat-legal" role="region" aria-label="Avisos legales y de seguridad">
-      <p className="chat-legal__badge">{AI_SYSTEM_LABEL}</p>
-      <p className="chat-legal__text">{MEDICAL_DISCLAIMER}</p>
-      <p className="chat-legal__text">{DATA_SUBJECT_SUMMARY}</p>
-      <p className="chat-legal__text">{DPIA_LOCAL_HINT}</p>
-      <p className="chat-legal__link-line">
-        <button type="button" className="chat-legal__link" onClick={() => void openDpia()}>
+      <p className="support">
+        {AI_SYSTEM_LABEL} {MEDICAL_DISCLAIMER}
+      </p>
+      <details className="disclosure">
+        <summary>Más información</summary>
+        <p className="support">{DATA_SUBJECT_SUMMARY}</p>
+        <p className="support">{DPIA_LOCAL_HINT}</p>
+        <button type="button" className="button button--text" onClick={() => void openDpia()}>
           {DPIA_OPEN_LABEL}
         </button>
-      </p>
+      </details>
       {dpiaOpen ? (
         <div className="chat-legal__dialog" role="dialog" aria-modal="true" aria-labelledby={titleId}>
           <h2 id={titleId} className="chat-legal__dialog-title">
             {DPIA_OPEN_LABEL}
           </h2>
           {dpiaError ? (
-            <p className="chat-legal__text">{dpiaError}</p>
+            <p className="support">{dpiaError}</p>
           ) : (
             <pre className="chat-legal__dialog-body">{dpiaText ?? "Cargando…"}</pre>
           )}
           <button
             type="button"
-            className="button button--primary chat-legal__dialog-close"
+            className="button button--primary"
             onClick={() => setDpiaOpen(false)}
           >
             {DPIA_CLOSE_LABEL}

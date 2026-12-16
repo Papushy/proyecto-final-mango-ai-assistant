@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { formatApiError } from "../api/apiError";
 import type { Routine } from "../api/routinesClient";
 import { listRoutines } from "../api/routinesClient";
+import { RowMenu } from "../components/RowMenu";
 import { RoutineEditor } from "../components/routines/RoutineEditor";
 import {
   MISSING_EDITED_ROUTINE_MESSAGE,
@@ -85,10 +86,7 @@ export function RoutinesPage({
 
   if (view.kind !== "list") {
     return (
-      <section className="screen" aria-labelledby="routines-heading">
-        <header className="screen-header">
-          <h1 id="routines-heading">Rutinas</h1>
-        </header>
+      <section className="screen" aria-label="Rutinas">
         <RoutineEditor
           mode={view.kind === "create" ? "create" : "edit"}
           routine={editingRoutine}
@@ -107,36 +105,10 @@ export function RoutinesPage({
     <section className="screen" aria-labelledby="routines-heading">
       <header className="screen-header">
         <h1 id="routines-heading">Rutinas</h1>
-        <p className="screen-subtitle">
-          Gestiona tus rutinas semanales en el servidor local, sin usar el chat.
-        </p>
       </header>
 
-      <div className="routines-toolbar">
-        <button
-          type="button"
-          className="button button--secondary button--small"
-          onClick={() => void loadRoutines()}
-          disabled={loading}
-        >
-          Recargar
-        </button>
-        {freeWeekdays.length > 0 ? (
-          <button
-            type="button"
-            className="button button--primary button--small"
-            onClick={() =>
-              setView({ kind: "create", weekday: freeWeekdays[0] })
-            }
-            disabled={loading}
-          >
-            Nueva rutina
-          </button>
-        ) : null}
-      </div>
-
       {loading ? (
-        <p className="status-message" aria-live="polite">
+        <p className="support" aria-live="polite">
           Cargando rutinas…
         </p>
       ) : null}
@@ -148,45 +120,59 @@ export function RoutinesPage({
       ) : null}
 
       {!loading && !error && sortedRoutines.length === 0 ? (
-        <div className="placeholder-card">
-          <p>No hay rutinas guardadas. Crea la primera con «Nueva rutina».</p>
-        </div>
+        <p>No hay rutinas guardadas. Crea la primera con «Nueva rutina».</p>
       ) : null}
 
       {!loading && sortedRoutines.length > 0 ? (
-        <ul className="routine-list">
+        <ul className="rows">
           {sortedRoutines.map((routine) => (
-            <li key={routine.weekday}>
-              <article className="routine-card">
-                <div className="routine-card__main">
-                  <h2 className="routine-card__title">
-                    {weekdayLabel(routine.weekday)}
-                  </h2>
-                  <p className="routine-card__name">{routine.name}</p>
-                  <p className="routine-card__meta">
-                    {routine.exercises.length} ejercicio
-                    {routine.exercises.length === 1 ? "" : "s"}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  className="button button--secondary button--small"
-                  onClick={() =>
-                    setView({ kind: "edit", weekday: routine.weekday })
-                  }
-                >
-                  Editar
-                </button>
-              </article>
+            <li key={routine.weekday} className="routine">
+              <div className="routine__main">
+                <h2 className="routine__day">{weekdayLabel(routine.weekday)}</h2>
+                <p>{routine.name}</p>
+                <p className="support">
+                  {routine.exercises.length} ejercicio
+                  {routine.exercises.length === 1 ? "" : "s"}
+                </p>
+              </div>
+              <RowMenu
+                label={`Acciones del ${weekdayLabel(routine.weekday).toLowerCase()}`}
+                items={[
+                  {
+                    label: "Editar",
+                    onSelect: () =>
+                      setView({ kind: "edit", weekday: routine.weekday }),
+                  },
+                ]}
+              />
             </li>
           ))}
         </ul>
       ) : null}
 
+      {freeWeekdays.length > 0 ? (
+        <button
+          type="button"
+          className="button button--primary"
+          onClick={() => setView({ kind: "create", weekday: freeWeekdays[0] })}
+          disabled={loading}
+        >
+          Nueva rutina
+        </button>
+      ) : null}
+      <button
+        type="button"
+        className="button button--text"
+        onClick={() => void loadRoutines()}
+        disabled={loading}
+      >
+        Recargar
+      </button>
+
       {freeWeekdays.length > 1 ? (
-        <p className="screen-subtitle">
+        <p className="support">
           Días libres:{" "}
-          {freeWeekdays.map((day) => weekdayLabel(day)).join(", ")}
+          {freeWeekdays.map((day) => weekdayLabel(day).toLowerCase()).join(", ")}
         </p>
       ) : null}
     </section>

@@ -40,10 +40,6 @@ function App() {
   return (
     <div className="app-shell">
       <main className="app-shell__main">
-        <div className="app-shell__brand">
-          <span className="app-shell__logo" aria-hidden />
-          <p className="app-shell__title">Mango AI Assistant</p>
-        </div>
         <div className="app-shell__panel" hidden={tab !== "conversation"}>
           <ConversationPage
             serverBaseUrl={serverBaseUrl ?? undefined}

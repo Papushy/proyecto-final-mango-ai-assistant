@@ -94,7 +94,7 @@ export function RecommendationFormPanel({
 
   return (
     <section className="chat-flow" aria-label="Nueva rutina">
-      <p className="chat-flow__title">Nueva rutina</p>
+      <h2 className="chat-flow__heading">Nueva rutina</h2>
       <p className="message__text">{intro}</p>
       <div className="chat-flow__fields">
         {select("Día", "day", DAYS)}
@@ -102,8 +102,11 @@ export function RecommendationFormPanel({
         {multiSelect("Material", "equipment", EQUIPMENT)}
         {select("Nivel", "level", LEVELS)}
         {multiSelect("Grupos musculares", "muscle_groups", MUSCLE_GROUPS)}
-        {multiSelect("Músculos lesionados (opcional)", "injured_muscles", MUSCLE_GROUPS)}
-        {multiSelect("Articulaciones lesionadas (opcional)", "injured_joints", JOINTS)}
+        <details className="disclosure">
+          <summary>Añadir lesiones (opcional)</summary>
+          {multiSelect("Músculos lesionados (opcional)", "injured_muscles", MUSCLE_GROUPS)}
+          {multiSelect("Articulaciones lesionadas (opcional)", "injured_joints", JOINTS)}
+        </details>
       </div>
       <div className="button-row">
         <button

@@ -160,6 +160,12 @@ export function RoutinesPage({
           Nueva rutina
         </button>
       ) : null}
+      {freeWeekdays.length > 1 ? (
+        <p className="support">
+          Días libres:{" "}
+          {freeWeekdays.map((day) => weekdayLabel(day).toLowerCase()).join(", ")}
+        </p>
+      ) : null}
       <button
         type="button"
         className="button button--text"
@@ -169,12 +175,6 @@ export function RoutinesPage({
         Recargar
       </button>
 
-      {freeWeekdays.length > 1 ? (
-        <p className="support">
-          Días libres:{" "}
-          {freeWeekdays.map((day) => weekdayLabel(day).toLowerCase()).join(", ")}
-        </p>
-      ) : null}
     </section>
   );
 }

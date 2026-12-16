@@ -69,9 +69,17 @@ export function ConversationPage({
   const [replacing, setReplacing] = useState(false);
 
   const threadEnd = useRef<HTMLDivElement>(null);
+  // Rutina de cada respuesta que la propuso, para dibujarla igual después.
+  const shownRoutines = useRef(new Map<string, Routine>());
 
   useEffect(() => {
-    if (messages.length) {
+    if (!messages.length) {
+      return;
+    }
+    const routine = [...document.querySelectorAll(".proposal")].pop();
+    if (proposal && routine) {
+      routine.scrollIntoView({ block: "start" });
+    } else {
       threadEnd.current?.scrollIntoView({ block: "end" });
     }
   }, [messages, flow, proposal]);
@@ -206,6 +214,9 @@ export function ConversationPage({
       );
       // Sin rutina sigue el formulario, con el motivo como texto.
       setMessages([...history, { role: "assistant", content: reply.content }]);
+      if (reply.routine) {
+        shownRoutines.current.set(reply.content, reply.routine);
+      }
       setProposal(reply.routine ? { form, routine: reply.routine } : null);
     } catch (caught) {
       const chatError = caught as ChatRequestError;
@@ -362,21 +373,25 @@ export function ConversationPage({
     inputLocked;
 
   // La propuesta se muestra como lista; los avisos del mensaje se conservan.
-  function renderContent(content: string, isLatestReply: boolean) {
+  function renderContent(content: string) {
     const blocks = content.split("\n\n");
+    const routine = shownRoutines.current.get(content);
     if (
-      !isLatestReply ||
-      !proposal ||
+      !routine ||
       !blocks.some((block) => block.startsWith(PROPOSAL_PREFIX))
     ) {
       return <p className="message__text">{content}</p>;
     }
-    const { name, weekday, exercises } = proposal.routine;
+    const { name, weekday, exercises } = routine;
+    const pending = proposal?.routine === routine;
     return blocks.map((block, index) =>
       block.startsWith(PROPOSAL_PREFIX) ? (
         <div key={index} className="proposal">
           <h2 className="proposal__name">{name}</h2>
-          <p className="support">{weekdayLabel(weekday)}, todavía sin guardar</p>
+          <p className="support">
+            {weekdayLabel(weekday)}
+            {pending ? ", todavía sin guardar" : ""}
+          </p>
           <ul className="rows">
             {exercises.map((exercise) => (
               <li key={exercise.name} className="row">
@@ -399,23 +414,24 @@ export function ConversationPage({
         <h1 id="conversation-heading">Conversación</h1>
       </header>
 
-      <ChatLegalNotices />
+      <ChatLegalNotices>
+        {consentActive && !consentBusy ? (
+          <>
+            <p className="support">Consentimiento activo para esta conversación.</p>
+            <button
+              type="button"
+              className="button button--text button--danger"
+              onClick={() => void handleWithdrawConsent()}
+            >
+              Retirar consentimiento
+            </button>
+          </>
+        ) : null}
+      </ChatLegalNotices>
 
       {consentBusy ? (
         <p className="support">Cargando preferencias…</p>
-      ) : consentActive ? (
-        <div className="chat-consent-active">
-          <p className="support">Consentimiento activo</p>
-          <button
-            type="button"
-            className="button button--text"
-            onClick={() => void handleWithdrawConsent()}
-            disabled={consentBusy}
-          >
-            Retirar consentimiento
-          </button>
-        </div>
-      ) : (
+      ) : consentActive ? null : (
         <ChatConsentPanel onGrant={handleGrantConsent} busy={consentBusy} />
       )}
 
@@ -436,11 +452,7 @@ export function ConversationPage({
                 <span className="visually-hidden">
                   {message.role === "user" ? "Tú: " : "Asistente: "}
                 </span>
-                {renderContent(
-                  message.content,
-                  message.role === "assistant" &&
-                    index === visibleMessages.length - 1,
-                )}
+                {renderContent(message.content)}
               </li>
             ))}
           </ul>

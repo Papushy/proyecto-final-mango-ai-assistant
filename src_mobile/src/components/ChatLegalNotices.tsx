@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useId, useState, type ReactNode } from "react";
 import {
   AI_SYSTEM_LABEL,
   DATA_SUBJECT_SUMMARY,
@@ -9,7 +9,24 @@ import {
 } from "../lib/legalCopy";
 import { loadDpiaDocument } from "../lib/dpiaDocument";
 
-export function ChatLegalNotices() {
+/** Solo cambia cómo se ve: sin marcas de Markdown ni comentarios. */
+function readableDocument(text: string) {
+  return text
+    .replace(/<!--[\s\S]*?-->/g, "")
+    .replace(/\*\*|`/g, "")
+    .trim()
+    .split("\n")
+    .map((line, index) => {
+      const heading = /^#+\s+(.*)/.exec(line);
+      return heading ? (
+        <h3 key={index}>{heading[1]}</h3>
+      ) : (
+        <p key={index}>{line}</p>
+      );
+    });
+}
+
+export function ChatLegalNotices({ children }: { children?: ReactNode }) {
   const [dpiaOpen, setDpiaOpen] = useState(false);
   const [dpiaText, setDpiaText] = useState<string | null>(null);
   const [dpiaError, setDpiaError] = useState<string | null>(null);
@@ -38,16 +55,19 @@ export function ChatLegalNotices() {
         <button type="button" className="button button--text" onClick={() => void openDpia()}>
           {DPIA_OPEN_LABEL}
         </button>
+        {children}
       </details>
       {dpiaOpen ? (
         <div className="chat-legal__dialog" role="dialog" aria-modal="true" aria-labelledby={titleId}>
           <h2 id={titleId} className="chat-legal__dialog-title">
-            {DPIA_OPEN_LABEL}
+            Evaluación de impacto
           </h2>
           {dpiaError ? (
             <p className="support">{dpiaError}</p>
           ) : (
-            <pre className="chat-legal__dialog-body">{dpiaText ?? "Cargando…"}</pre>
+            <div className="chat-legal__dialog-body">
+              {dpiaText ? readableDocument(dpiaText) : "Cargando…"}
+            </div>
           )}
           <button
             type="button"

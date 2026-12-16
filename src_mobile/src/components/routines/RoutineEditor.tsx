@@ -383,12 +383,15 @@ export function RoutineEditor({
           Crear rutina
         </button>
       ) : (
-        <form className="stack" onSubmit={handlePatchMetadata}>
-          {metaFields}
-          <button type="submit" className="button button--text" disabled={busy}>
-            Guardar nombre y día
-          </button>
-        </form>
+        <details className="disclosure" open={weekdayUnsaved || undefined}>
+          <summary>Cambiar nombre o día</summary>
+          <form className="stack" onSubmit={handlePatchMetadata}>
+            {metaFields}
+            <button type="submit" className="button button--text" disabled={busy}>
+              Guardar nombre y día
+            </button>
+          </form>
+        </details>
       )}
 
       {!creating && routine ? (

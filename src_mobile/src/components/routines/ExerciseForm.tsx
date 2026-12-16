@@ -92,7 +92,7 @@ export function ExerciseForm({
         </div>
         <div className="exercise-form__field">
           <label className="settings-form__label" htmlFor="exercise-reps">
-            Reps
+            Repeticiones
           </label>
           <input
             id="exercise-reps"

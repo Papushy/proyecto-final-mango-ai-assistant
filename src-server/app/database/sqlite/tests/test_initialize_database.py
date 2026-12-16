@@ -190,6 +190,8 @@ def test_create_database_is_not_importable():
 
 def test_git_ignores_mango_db():
     root = Path(__file__).resolve().parents[5]
+    if not (root / ".git").exists():
+        pytest.skip("sin repositorio git, como en el contenedor de desarrollo")
     folder = "src-server/app/database/data"
     for name in ("mango.db", "mango.db-journal", "mango.db-wal", "mango.db-shm"):
         result = subprocess.run(

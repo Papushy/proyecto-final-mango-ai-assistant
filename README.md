@@ -10,6 +10,7 @@ Asistente de IA móvil que guarda, edita, elimina y consulta rutinas de entrenam
 - [Android Studio](https://developer.android.com/studio) con el SDK de Android, para compilar la app móvil.
 - [Python](https://www.python.org/downloads/) 3.12 o superior, para el servidor local con FastAPI y SQLite.
 - [Ollama](https://ollama.com/download) con un modelo que admita tool calling, para el agente de IA.
+- [Docker](https://docs.docker.com/get-started/get-docker/), opcional, para ejecutar el servidor en un contenedor.
 - [Tailscale](https://tailscale.com/download) en el ordenador y en el móvil, para conectarlos fuera de casa.
 
 ## Arranque
@@ -41,7 +42,7 @@ ollama pull qwen3.5:4b
 .venv/Scripts/python -m uvicorn main:app
 ```
 
-El servidor escucha solo en el propio ordenador, en `http://127.0.0.1:8000`, el valor por defecto de `uvicorn`. La conexión desde el móvil por Tailscale aún no existe. El servidor habla con Ollama siempre en `http://127.0.0.1:11434`: ni `OLLAMA_HOST` ni las variables de proxy del entorno cambian ese destino. Para usar otro modelo, consulta «Variables de entorno».
+El servidor escucha solo en el propio ordenador, en `http://127.0.0.1:8000`, el valor por defecto de `uvicorn`. La conexión desde el móvil por Tailscale aún no existe. El servidor habla con Ollama en `http://127.0.0.1:11434`: ni `OLLAMA_HOST` ni las variables de proxy del entorno cambian ese destino; `MANGO_OLLAMA_HOST` solo admite direcciones del propio ordenador. Para usar otro modelo, consulta «Variables de entorno».
 
 `POST /chat` recibe la conversación entera, de la más antigua a la más reciente, y devuelve la respuesta del modelo. El servidor no guarda la conversación: cada petición lleva el historial completo.
 
@@ -81,6 +82,28 @@ El servidor pide al modelo que no razone y a Ollama que mantenga el modelo carga
 
 **REST de rutinas:** además de `/chat`, el servidor atiende operaciones bajo `/routines` que delegan en los mismos adaptadores de lectura y escritura que el agente, pero sin confirmación por conversación. La app móvil usa este REST en las pantallas de rutinas; el detalle de rutas y códigos HTTP está en [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
+#### Con Docker
+
+Es una alternativa al entorno de Python. Ollama sigue en el ordenador, fuera de Docker, con el modelo descargado. Desde `src-server/`:
+
+```sh
+# Despliegue: se reinicia solo si falla
+docker compose up -d --build
+docker compose down
+
+# Desarrollo: recoge los cambios de app/ sin reconstruir la imagen
+docker compose -f compose.yaml -f compose.dev.yaml up --build
+docker compose -f compose.yaml -f compose.dev.yaml run --rm --no-deps server python -m pytest -q
+```
+
+El servidor queda en `http://127.0.0.1:8000`, solo para el propio ordenador. Despliegue, desarrollo y `uvicorn` sin Docker usan ese puerto: arranca uno cada vez.
+
+Cada modo tiene su base de datos. Despliegue y desarrollo la guardan en un volumen de Docker (`mango_data` y `mango-dev_data`), que empieza vacío y no es el fichero `mango.db` de la ejecución sin Docker. El volumen se conserva al recrear el contenedor; `docker compose down -v` lo borra con todas las rutinas.
+
+En el contenedor de desarrollo se salta el test que comprueba que `git` ignora la base, porque no hay repositorio.
+
+En Linux, Ollama escucha por defecto solo en `127.0.0.1` y el contenedor no llega a él: tiene que escuchar también en la interfaz de Docker (`OLLAMA_HOST`), sin abrirlo a la red. Este caso no está probado.
+
 ### 2. App móvil
 
 Con el servidor en marcha, desde `src_mobile/`:
@@ -102,6 +125,8 @@ Iniciar sesión con Tailscale en el ordenador y en el móvil, y apuntar la app a
 ### 4. Variables de entorno
 
 El fichero `.env` es local y no se sube al repositorio. [`.env.example`](.env.example) lista las variables que el proyecto lee.
+
+`MANGO_OLLAMA_HOST` es la dirección de Ollama; sin ella, o vacía, es `http://127.0.0.1:11434`. Solo admite `http` con puerto en `127.0.0.1`, `localhost`, `[::1]` o `host.docker.internal`: con cualquier otra, el servidor no arranca. Los compose ya la ponen.
 
 `MANGO_OLLAMA_MODEL` elige el modelo de Ollama que usa `/chat`; sin ella, o vacía, es `qwen3.5:4b`. El servidor no carga `.env`: la variable se pone en el entorno del proceso que arranca `uvicorn`, y el modelo tiene que estar descargado con `ollama pull` y admitir funciones (*tool calling*): con uno que no las admite, `/chat` responde 503 a todos los mensajes.
 

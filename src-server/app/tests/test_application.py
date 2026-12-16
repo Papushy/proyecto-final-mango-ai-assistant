@@ -47,6 +47,7 @@ def test_app_uses_local_ollama_and_ignores_environment_proxy(monkeypatch):
         "Client",
         lambda **kwargs: created.append(kwargs) or object(),
     )
+    monkeypatch.delenv("MANGO_OLLAMA_HOST", raising=False)
     monkeypatch.setenv("OLLAMA_HOST", "http://otra-maquina:11434")
     monkeypatch.setenv("HTTP_PROXY", "http://proxy.invalid:8080")
     monkeypatch.setenv("ALL_PROXY", "http://proxy.invalid:8080")
@@ -56,6 +57,46 @@ def test_app_uses_local_ollama_and_ignores_environment_proxy(monkeypatch):
 
     assert created == [{"host": "http://127.0.0.1:11434", "trust_env": False}]
     assert app.state.chat_model.model == "otro:1b"
+
+
+@pytest.mark.parametrize(
+    "value, expected",
+    [
+        ("", "http://127.0.0.1:11434"),
+        ("   ", "http://127.0.0.1:11434"),
+        ("http://localhost:11434", "http://localhost:11434"),
+        ("http://[::1]:11434", "http://[::1]:11434"),
+        (" http://host.docker.internal:11434 ", "http://host.docker.internal:11434"),
+    ],
+)
+def test_ollama_host_from_environment(value, expected):
+    environ = {"MANGO_OLLAMA_HOST": value}
+
+    assert application.ollama_host_from_environment(environ) == expected
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "http://otra-maquina:11434",
+        "http://192.168.1.10:11434",
+        "https://ollama.com:443",
+        "http://127.0.0.1.example.com:11434",
+        "http://localhost@example.com:11434",
+        "http://localhost:11434@example.com",
+        "http://localhost:11434/api",
+        "http://localhost",
+        "localhost:11434",
+    ],
+)
+def test_create_app_refuses_remote_ollama(monkeypatch, value):
+    monkeypatch.delenv("MANGO_OLLAMA_MODEL", raising=False)
+    monkeypatch.setenv("MANGO_OLLAMA_HOST", value)
+
+    with pytest.raises(ValueError) as raised:
+        application.create_app()
+
+    assert "MANGO_OLLAMA_HOST" in str(raised.value)
 
 
 @pytest.mark.parametrize(

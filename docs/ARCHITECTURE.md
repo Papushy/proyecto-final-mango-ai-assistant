@@ -77,6 +77,16 @@ src-server/app/
 - Una clase que no es dataclass va en `model/` de su carpeta.
 - `application.py` crea la app, activa CORS para la WebView de Tauri y Vite, y conecta las piezas (`create_app`, `model_from_environment`). `main.py` tiene una línea de código y reexporta `app` para `uvicorn main:app`.
 
+## Docker del servidor
+
+Docker es para ejecutar el servidor (desarrollo y despliegue), no para la app móvil ni para Ollama.
+
+- `src-server/Dockerfile`: etapa `dev` (dependencias y pytest, código montado) y etapa `runtime` (sin pytest, código copiado, usuario sin privilegios).
+- `src-server/compose.yaml` es el despliegue; `compose.dev.yaml` se le superpone para desarrollo, con otro nombre de proyecto y por tanto otro volumen.
+- Ollama queda en el anfitrión, con su modelo y su GPU; el contenedor llega a él por `host.docker.internal`.
+- `uvicorn` escucha en `0.0.0.0` dentro del contenedor y compose publica el puerto solo en `127.0.0.1` del anfitrión.
+- La base va en un volumen con nombre montado en `app/database/data/`.
+
 ## Mapa de capas: app móvil (`src_mobile/`)
 
 Variante ligera: el frontend muestra pantallas y llama al servidor por HTTP; no hay capa de dominio propia en el dispositivo.

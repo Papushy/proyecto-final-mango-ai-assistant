@@ -1,5 +1,6 @@
 import logging
 import os
+import re
 from collections.abc import AsyncIterator, Callable, Mapping
 from contextlib import asynccontextmanager
 from datetime import date
@@ -26,6 +27,12 @@ from app.services.model.routine_service import RoutineService
 from app.services.model.usage_service import UsageService
 
 OLLAMA_HOST = "http://127.0.0.1:11434"
+HOST_VARIABLE = "MANGO_OLLAMA_HOST"
+# Solo nombres de este ordenador. host.docker.internal es el anfitrión visto
+# desde un contenedor.
+LOCAL_OLLAMA_HOST = re.compile(
+    r"http://(127\.0\.0\.1|localhost|\[::1\]|host\.docker\.internal):[0-9]{1,5}"
+)
 DEFAULT_MODEL = "qwen3.5:4b"
 MODEL_VARIABLE = "MANGO_OLLAMA_MODEL"
 CLOUD_SUFFIXES = (":cloud", "-cloud")
@@ -63,6 +70,17 @@ def model_from_environment(environ: Mapping[str, str]) -> str:
     return model
 
 
+def ollama_host_from_environment(environ: Mapping[str, str]) -> str:
+    host = environ.get(HOST_VARIABLE, "").strip() or OLLAMA_HOST
+    if not LOCAL_OLLAMA_HOST.fullmatch(host):
+        raise ValueError(
+            f"{HOST_VARIABLE} solo admite Ollama en este ordenador: "
+            "http://127.0.0.1, localhost, [::1] o host.docker.internal, "
+            "con puerto"
+        )
+    return host
+
+
 def _configure_logging() -> None:
     # Solo el logger "app": basicConfig activaría también el INFO de httpx y de
     # otras librerías. Un handler ya puesto se respeta.
@@ -86,7 +104,9 @@ def create_app(
         # puede desviar la conversación fuera del ordenador.
         chat_model = OllamaChatModel(
             model_from_environment(os.environ),
-            ollama.Client(host=OLLAMA_HOST, trust_env=False),
+            ollama.Client(
+                host=ollama_host_from_environment(os.environ), trust_env=False
+            ),
         )
 
     @asynccontextmanager

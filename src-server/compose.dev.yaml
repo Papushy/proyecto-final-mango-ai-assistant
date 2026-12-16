@@ -1,0 +1,12 @@
+# Desarrollo: docker compose -f compose.yaml -f compose.dev.yaml up --build
+# Otro nombre de proyecto: contenedor y base de datos aparte del despliegue.
+name: mango-dev
+
+services:
+  server:
+    build:
+      target: dev
+    image: mango-server:dev
+    volumes:
+      - .:/app
+    restart: "no"

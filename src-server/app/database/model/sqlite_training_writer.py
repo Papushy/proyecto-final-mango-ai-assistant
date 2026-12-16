@@ -4,13 +4,13 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from app.database.dao import exercises, routines
-from app.services.data_model.training import RoutineDetail, RoutineExercise
-from app.services.model.errors import (
+from app.domain.data_model.training import RoutineDetail, RoutineExercise
+from app.domain.model.errors import (
     ExerciseNotFoundError,
     RoutineDayTakenError,
     RoutineNotFoundError,
 )
-from app.services.model.training_writer import TrainingWriter
+from app.domain.model.training_writer import TrainingWriter
 
 
 class SqliteTrainingWriter(TrainingWriter):

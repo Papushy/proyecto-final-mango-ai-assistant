@@ -1,46 +1,47 @@
 from collections.abc import Sequence
 from datetime import date
 
-from app.services.chat_tools import (
-    GET_ROUTINE_FOR_DAY,
-    build_tools,
-    call_tool,
-    weekday_for,
-)
-from app.services.chat_flows import ask_deletion, detect_flow, flow_prompt
-from app.services.data_model.chat_flow import ChatFlow
-from app.services.data_model.chat_message import ChatMessage, ToolCall
-from app.services.data_model.model_reply import ToolResult
-from app.services.data_model.training import CatalogExerciseSummary
-from app.services.joint_safety import (
+from app.domain.data_model.training import CatalogExerciseSummary
+from app.domain.joint_safety import (
+    PROFESSIONAL_NOTICE,
     allowed_list,
     joints_in_message,
     joints_to_avoid,
     proposes_exercises,
     unsafe_proposal,
 )
+from app.domain.model.training_reader import TrainingReader
+from app.domain.model.training_writer import TrainingWriter
+from app.domain.wording import collapse_spaces
+from app.services.chat_flows import ask_deletion, detect_flow, flow_prompt
+from app.services.chat_tools import (
+    GET_ROUTINE_FOR_DAY,
+    build_tools,
+    call_tool,
+    weekday_for,
+)
+from app.services.data_model.chat_flow import ChatFlow
+from app.services.data_model.chat_message import ChatMessage, ToolCall
+from app.services.data_model.model_reply import ToolResult
 from app.services.model.chat_model import ChatModel
 from app.services.model.pending_changes import PendingChanges
-from app.services.model.training_reader import TrainingReader
-from app.services.model.training_writer import TrainingWriter
-from app.services.routine_review import (
-    ADAPT_CHAT_PROMPT,
-    REVIEW_INTENTS,
-    open_review,
-    request_changes,
-)
 from app.services.routine_changes import (
     APPLIED_PREFIX,
     DELETE_EXERCISE,
     DELETE_ROUTINE,
     WRITE_TOOLS,
-    collapse_spaces,
     confirmation_for,
     handle_change,
     is_plain_confirmation,
     keep_added,
     proposal_text,
     rejected_write_result,
+)
+from app.services.routine_review import (
+    ADAPT_CHAT_PROMPT,
+    REVIEW_INTENTS,
+    open_review,
+    request_changes,
 )
 
 SYSTEM_PROMPT = (
@@ -94,10 +95,6 @@ SYSTEM_PROMPT = (
     "ofrece ayuda acorde sin inventar una rutina guardada. Las sensaciones o "
     "el estado físico del día solo orientan la respuesta en esta conversación; "
     "no los pongas en argumentos de escritura ni en nombres guardados."
-)
-PROFESSIONAL_NOTICE = (
-    "Aviso: para el ejercicio que te duela y consulta a un profesional antes "
-    "de entrenar con molestias en una articulación."
 )
 CORRECTION = (
     "Corrige tu respuesta anterior: propone ejercicios que no puedes. Usa solo "

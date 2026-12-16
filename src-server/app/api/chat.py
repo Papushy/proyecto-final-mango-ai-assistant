@@ -1,22 +1,12 @@
-import logging
-import sqlite3
 from collections.abc import Iterator
 from contextlib import contextmanager
-from datetime import date
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
-from app.api.dependencies import (
-    get_chat_model,
-    get_pending_changes,
-    get_today,
-    get_training_reader,
-    get_training_writer,
-    get_usage_store,
-)
+from app.api.dependencies import get_chat_service
 from app.api.model.chat import (
     ChangeItem,
     ChangeRequest,
@@ -30,27 +20,19 @@ from app.api.model.chat import (
     RecommendationResponse,
 )
 from app.api.model.routines import RoutineExerciseOut, RoutineOut
-from app.services.chat import reply_to_chat
-from app.services.routine_review import decide_change
 from app.services.data_model.chat_flow import ChatFlow, RoutineChange
 from app.services.data_model.chat_message import ChatMessage
 from app.services.data_model.recommendation import RecommendationCriteria
-from app.services.model.chat_model import ChatModel
-from app.services.model.metered_chat_model import MeteredChatModel
-from app.services.model.pending_changes import PendingChanges
-from app.services.model.training_reader import TrainingReader
-from app.services.model.training_writer import TrainingWriter
-from app.services.model.usage_store import UsageStore
-from app.services.routine_recommendation import recommend_routine
+from app.services.model.chat_service import ChatService
 from app.services.model.errors import (
     ModelNotFoundError,
     ModelUnavailableError,
     ModelWithoutToolsError,
 )
+
 MAX_MESSAGES = 50
 CONVERSATION_LIMIT_CODE = "conversation_limit"
 
-logger = logging.getLogger(__name__)
 router = APIRouter()
 
 
@@ -62,12 +44,7 @@ router = APIRouter()
 )
 def chat(
     body: ChatRequest,
-    chat_model: ChatModel = Depends(get_chat_model),
-    training_reader: TrainingReader = Depends(get_training_reader),
-    training_writer: TrainingWriter = Depends(get_training_writer),
-    today: date = Depends(get_today),
-    usage_store: UsageStore = Depends(get_usage_store),
-    pending_changes: PendingChanges = Depends(get_pending_changes),
+    service: ChatService = Depends(get_chat_service),
 ):
     if len(body.messages) > MAX_MESSAGES:
         return JSONResponse(
@@ -87,18 +64,8 @@ def chat(
     open_flow = (
         ChatFlow(body.flow.intent, "text", body.flow.day) if body.flow else None
     )
-    metered_model = MeteredChatModel(chat_model)
-    with _model_errors(usage_store, str(chat_id), metered_model):
-        reply = reply_to_chat(
-            metered_model,
-            training_reader,
-            training_writer,
-            messages,
-            today,
-            pending_changes,
-            detect_intent=open_flow is None,
-            flow=open_flow,
-        )
+    with _model_errors():
+        reply = service.reply(str(chat_id), messages, open_flow)
     return ChatResponse(
         message=MessageOut(role=reply.role, content=reply.content),
         chat_id=chat_id,
@@ -109,9 +76,7 @@ def chat(
 @router.post("/chat/recommendation", response_model=RecommendationResponse)
 def recommendation(
     body: RecommendationRequest,
-    chat_model: ChatModel = Depends(get_chat_model),
-    training_reader: TrainingReader = Depends(get_training_reader),
-    usage_store: UsageStore = Depends(get_usage_store),
+    service: ChatService = Depends(get_chat_service),
 ):
     chat_id = body.chat_id or uuid4()
     criteria = RecommendationCriteria(
@@ -124,11 +89,9 @@ def recommendation(
         injured_joints=tuple(body.injured_joints),
         previous=tuple(body.previous),
     )
-    metered_model = MeteredChatModel(chat_model)
-    with _model_errors(usage_store, str(chat_id), metered_model):
-        result = recommend_routine(
-            metered_model,
-            training_reader,
+    with _model_errors():
+        result = service.recommend(
+            str(chat_id),
             [ChatMessage(m.role, m.content) for m in body.messages],
             criteria,
         )
@@ -158,9 +121,7 @@ def recommendation(
 )
 def chat_change(
     body: ChangeRequest,
-    training_reader: TrainingReader = Depends(get_training_reader),
-    training_writer: TrainingWriter = Depends(get_training_writer),
-    today: date = Depends(get_today),
+    service: ChatService = Depends(get_chat_service),
 ):
     flow = ChatFlow(
         body.intent,
@@ -171,9 +132,7 @@ def chat_change(
             for change in body.changes
         ),
     )
-    reply = decide_change(
-        training_reader, training_writer, today, flow, body.accept
-    )
+    reply = service.decide_change(flow, body.accept)
     return ChangeResponse(
         message=MessageOut(role=reply.role, content=reply.content),
         flow=_flow_out(reply.flow),
@@ -197,10 +156,8 @@ def _flow_out(flow: ChatFlow | None) -> FlowOut | None:
 
 
 @contextmanager
-def _model_errors(
-    usage_store: UsageStore, chat_id: str, metered_model: MeteredChatModel
-) -> Iterator[None]:
-    """Traduce los errores del modelo y guarda el consumo de la petición."""
+def _model_errors() -> Iterator[None]:
+    """Traduce los errores del modelo al protocolo."""
     try:
         yield
     except ModelUnavailableError as error:
@@ -224,21 +181,6 @@ def _model_errors(
                 "Usa un modelo que las admita y vuelve a arrancar el servidor."
             ),
         ) from error
-    finally:
-        _record_usage(usage_store, chat_id, metered_model)
-
-
-def _record_usage(
-    usage_store: UsageStore, chat_id: str, metered_model: MeteredChatModel
-) -> None:
-    # El consumo se guarda aunque la respuesta falle a medias, pero medirlo no
-    # puede tumbar el chat. Solo se registra el tipo de error, sin su texto.
-    if metered_model.usage.calls == 0:
-        return
-    try:
-        usage_store.record(chat_id, metered_model.usage)
-    except (sqlite3.Error, OSError) as error:
-        logger.warning("No se pudo guardar el consumo de tokens: %s", type(error).__name__)
 
 
 def validation_error_handler(

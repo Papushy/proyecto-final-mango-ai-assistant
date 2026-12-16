@@ -2,7 +2,7 @@ from typing import Annotated
 
 from pydantic import BaseModel, Field, field_validator
 
-from app.services.data_model.training import WEEKDAYS
+from app.services.data_model.routines import WEEKDAYS
 
 MAX_NAME_LENGTH = 100
 MAX_ROUTINE_EXERCISES = 20

@@ -1,7 +1,7 @@
 from datetime import date
 
+from app.domain.data_model.training import RoutineDetail, RoutineExercise
 from app.services.data_model.chat_message import ToolCall
-from app.services.data_model.training import RoutineDetail, RoutineExercise
 from app.services.routine_changes import (
     EDIT_EXERCISE,
     SAVE_EXERCISE,

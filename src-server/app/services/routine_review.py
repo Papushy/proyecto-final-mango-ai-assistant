@@ -9,18 +9,23 @@ from collections.abc import Sequence
 from dataclasses import replace
 from datetime import date
 
-from app.services.chat_flows import MUSCLE_LABELS
-from app.services.data_model.chat_flow import ChatFlow, RoutineChange
-from app.services.data_model.chat_message import ChatMessage, ToolCall
-from app.services.data_model.model_reply import ToolDefinition
-from app.services.data_model.training import (
+from app.domain.data_model.training import (
     WEEKDAYS,
     RoutineDetail,
     RoutineExercise,
 )
+from app.domain.model.training_reader import TrainingReader
+from app.domain.model.training_writer import TrainingWriter
+from app.domain.wording import (
+    MUSCLE_LABELS,
+    day_label,
+    describe_exercise,
+    normalize_text,
+)
+from app.services.data_model.chat_flow import ChatFlow, RoutineChange
+from app.services.data_model.chat_message import ChatMessage, ToolCall
+from app.services.data_model.model_reply import ToolDefinition
 from app.services.model.chat_model import ChatModel
-from app.services.model.training_reader import TrainingReader
-from app.services.model.training_writer import TrainingWriter
 from app.services.routine_changes import (
     APPLIED_PREFIX,
     DELETE_EXERCISE,
@@ -29,11 +34,8 @@ from app.services.routine_changes import (
     SAVE_EXERCISE,
     STORE_ERRORS,
     InvalidChange,
-    day_label,
-    describe_exercise,
     log_applied,
     normalize_change,
-    normalize_text,
     plan_change,
     store_error_message,
 )

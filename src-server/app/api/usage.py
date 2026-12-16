@@ -2,10 +2,10 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException
 
-from app.api.dependencies import get_usage_store
+from app.api.dependencies import get_usage_service
 from app.api.model.usage import ChatUsageOut, UsageListOut, UsageSummaryOut
 from app.services.data_model.token_usage import ChatUsage, UsageSummary
-from app.services.model.usage_store import UsageStore
+from app.services.model.usage_service import UsageService
 
 router = APIRouter(prefix="/usage")
 
@@ -34,10 +34,11 @@ def _summary_out(summary: UsageSummary) -> UsageSummaryOut:
 
 
 @router.get("", response_model=UsageListOut)
-def list_usage(store: UsageStore = Depends(get_usage_store)):
+def list_usage(service: UsageService = Depends(get_usage_service)):
+    summary, chats = service.get_overview()
     return UsageListOut(
-        total=_summary_out(store.get_summary()),
-        chats=[_chat_out(item) for item in store.get_chat_usages()],
+        total=_summary_out(summary),
+        chats=[_chat_out(item) for item in chats],
     )
 
 
@@ -46,8 +47,8 @@ def list_usage(store: UsageStore = Depends(get_usage_store)):
     response_model=ChatUsageOut,
     responses={404: {"description": "El chat no tiene consumo registrado."}},
 )
-def get_chat_usage(chat_id: UUID, store: UsageStore = Depends(get_usage_store)):
-    item = store.get_chat_usage(str(chat_id))
+def get_chat_usage(chat_id: UUID, service: UsageService = Depends(get_usage_service)):
+    item = service.get_chat_usage(str(chat_id))
     if item is None:
         raise HTTPException(status_code=404, detail="Chat sin consumo registrado.")
     return _chat_out(item)

@@ -9,28 +9,27 @@ from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from typing import Any
 
-from app.services.chat import PROFESSIONAL_NOTICE
+from app.domain.data_model.training import (
+    CatalogExerciseSummary,
+    RoutineDetail,
+    RoutineExercise,
+)
+from app.domain.joint_safety import (
+    PROFESSIONAL_NOTICE,
+    allowed_list,
+    joints_to_avoid,
+)
+from app.domain.model.training_reader import TrainingReader
+from app.domain.routine_rules import MAX_NAME_LENGTH, MAX_ROUTINE_EXERCISES
+from app.domain.weight_guide import suggested_weight
+from app.domain.wording import describe_routine, normalize_text
 from app.services.data_model.chat_message import ChatMessage, ToolCall
 from app.services.data_model.model_reply import ToolDefinition
 from app.services.data_model.recommendation import (
     Recommendation,
     RecommendationCriteria,
 )
-from app.services.data_model.training import (
-    CatalogExerciseSummary,
-    RoutineDetail,
-    RoutineExercise,
-)
-from app.services.joint_safety import allowed_list, joints_to_avoid
 from app.services.model.chat_model import ChatModel
-from app.services.model.training_reader import TrainingReader
-from app.services.routine_changes import (
-    MAX_NAME_LENGTH,
-    MAX_ROUTINE_EXERCISES,
-    describe_routine,
-    normalize_text,
-)
-from app.services.weight_guide import suggested_weight
 
 PROPOSE_ROUTINE = "propose_routine"
 NOT_SAVED_PREFIX = "Rutina recomendada (todavía no está guardada):"

@@ -2,7 +2,7 @@ from fastapi.testclient import TestClient
 
 from app import application
 from app.database.model.sqlite_training_writer import SqliteTrainingWriter
-from app.services.data_model.training import RoutineDetail, RoutineExercise
+from app.domain.data_model.training import RoutineDetail, RoutineExercise
 
 
 class _UnusedModel:

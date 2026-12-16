@@ -20,7 +20,10 @@ from app.database.model.sqlite_usage_store import SqliteUsageStore
 from app.database.sqlite.initialize import DATABASE_PATH, initialize_database
 from app.llm.model.ollama_chat import OllamaChatModel
 from app.services.model.chat_model import ChatModel
+from app.services.model.chat_service import ChatService
 from app.services.model.pending_changes import PendingChanges
+from app.services.model.routine_service import RoutineService
+from app.services.model.usage_service import UsageService
 
 OLLAMA_HOST = "http://127.0.0.1:11434"
 DEFAULT_MODEL = "qwen3.5:4b"
@@ -107,6 +110,20 @@ def create_app(
     app.state.usage_store = SqliteUsageStore(database_path)
     app.state.today = today
     app.state.pending_changes = PendingChanges()
+    # Se leen de app.state en cada petición para poder sustituir un adaptador.
+    state = app.state
+    state.chat_service = lambda: ChatService(
+        state.chat_model,
+        state.training_reader,
+        state.training_writer,
+        state.usage_store,
+        state.pending_changes,
+        state.today(),
+    )
+    state.routine_service = lambda: RoutineService(
+        state.training_reader, state.training_writer
+    )
+    state.usage_service = lambda: UsageService(state.usage_store)
     app.include_router(chat_router)
     app.include_router(routines_router)
     app.include_router(usage_router)

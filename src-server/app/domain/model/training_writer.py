@@ -1,6 +1,6 @@
 from typing import Protocol
 
-from app.services.data_model.training import RoutineDetail, RoutineExercise
+from app.domain.data_model.training import RoutineDetail, RoutineExercise
 
 
 class TrainingWriter(Protocol):

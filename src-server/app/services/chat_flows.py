@@ -4,13 +4,13 @@ from collections.abc import Sequence
 from datetime import date
 from typing import get_args
 
+from app.domain.data_model.training import WEEKDAYS
+from app.domain.model.training_reader import TrainingReader
+from app.domain.wording import MUSCLE_LABELS, TODAY, day_label, normalize_text
 from app.services.data_model.chat_flow import ChatFlow, FlowIntent
 from app.services.data_model.chat_message import ChatMessage, ToolCall
 from app.services.data_model.model_reply import ToolDefinition
-from app.services.data_model.training import WEEKDAYS
 from app.services.model.chat_model import ChatModel
-from app.services.model.training_reader import TrainingReader
-from app.services.routine_changes import TODAY, day_label, normalize_text
 
 OPEN_FLOW = "open_flow"
 INTENTS: tuple[str, ...] = get_args(FlowIntent)
@@ -24,13 +24,6 @@ LABELS = {
 }
 NO_ROUTINES = "No tienes ninguna rutina guardada."
 NO_ROUTINE_THAT_DAY = "Ya no hay ninguna rutina guardada ese día."
-# El catálogo guarda los grupos sin tildes.
-MUSCLE_LABELS = {
-    "biceps": "bíceps",
-    "triceps": "tríceps",
-    "gluteos": "glúteos",
-    "cuadriceps": "cuádriceps",
-}
 FORM_REQUEST = "Elige los datos de la rutina que quieres."
 
 OPEN_FLOW_TOOL = ToolDefinition(

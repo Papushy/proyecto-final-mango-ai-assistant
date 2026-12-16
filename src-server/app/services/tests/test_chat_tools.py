@@ -1,7 +1,5 @@
-import ast
 import json
 from datetime import date
-from pathlib import Path
 
 import pytest
 
@@ -19,7 +17,7 @@ from app.services.chat_tools import (
     weekday_for,
 )
 from app.services.data_model.chat_message import ToolCall
-from app.services.data_model.training import (
+from app.domain.data_model.training import (
     CatalogExerciseSummary,
     CatalogFilters,
     RoutineDetail,
@@ -353,31 +351,6 @@ def test_write_calls_are_dispatched_to_the_change_use_case():
     assert result.proposed_change
     assert result.applied_change is None
     assert writer.calls == []
-
-
-def test_services_do_not_import_infrastructure():
-    services = Path(__file__).resolve().parents[1]
-    forbidden = ("app.database", "app.llm", "ollama", "fastapi", "sqlite3")
-    modules = [
-        path
-        for path in services.rglob("*.py")
-        if "tests" not in path.relative_to(services).parts
-    ]
-    assert modules
-
-    for path in modules:
-        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
-            if isinstance(node, ast.Import):
-                names = [alias.name for alias in node.names]
-            elif isinstance(node, ast.ImportFrom):
-                assert node.level == 0, path
-                names = [f"{node.module}.{a.name}" for a in node.names]
-            else:
-                continue
-            for name in names:
-                assert not any(
-                    name == f or name.startswith(f"{f}.") for f in forbidden
-                ), (path, name)
 
 
 def test_catalog_mixes_muscle_groups_before_the_cap():

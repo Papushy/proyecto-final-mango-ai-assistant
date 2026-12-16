@@ -13,7 +13,7 @@ from app.database.sqlite.initialize import (
     SCHEMAS_FOLDER,
     initialize_database,
 )
-from app.services.data_model.training import RoutineDetail
+from app.domain.data_model.training import RoutineDetail
 from app.services.model.errors import RoutineNotFoundError
 
 

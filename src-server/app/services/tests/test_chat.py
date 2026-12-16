@@ -4,23 +4,24 @@ from datetime import date
 import pytest
 
 from app.database.model.sqlite_training_reader import SqliteTrainingReader
-from app.database.sqlite.initialize import initialize_database
 from app.database.model.sqlite_training_writer import SqliteTrainingWriter
+from app.database.sqlite.initialize import initialize_database
+from app.domain.data_model.training import RoutineDetail, RoutineExercise
+from app.domain.joint_safety import PROFESSIONAL_NOTICE, joints_to_avoid
+from app.services import routine_changes
 from app.services.chat import (
     APPLIED_PREFIX,
     ASK_AGAIN,
     MAX_TOOL_CALLS,
     NOTHING_SAVED,
-    PROFESSIONAL_NOTICE,
     SYSTEM_PROMPT,
     reply_to_chat,
 )
-from app.services.joint_safety import joints_to_avoid
 from app.services.chat_tools import GET_CATALOG_EXERCISES, GET_ROUTINE_FOR_DAY
 from app.services.data_model.chat_message import ChatMessage, ToolCall
 from app.services.data_model.model_reply import ModelReply
-from app.services.data_model.training import RoutineDetail, RoutineExercise
-from app.services import routine_changes
+from app.services.model.errors import ModelNotFoundError, ModelUnavailableError
+from app.services.model.pending_changes import PendingChanges
 from app.services.routine_changes import (
     DELETE_EXERCISE,
     PROPOSAL_PREFIX,
@@ -28,8 +29,6 @@ from app.services.routine_changes import (
     SAVE_ROUTINE,
     WRITE_TOOLS,
 )
-from app.services.model.errors import ModelNotFoundError, ModelUnavailableError
-from app.services.model.pending_changes import PendingChanges
 
 
 class FakeChatModel:

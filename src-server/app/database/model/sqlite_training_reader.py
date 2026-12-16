@@ -4,14 +4,14 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from app.database.dao import exercise_catalog, exercises, routines
-from app.services.data_model.training import (
+from app.domain.data_model.training import (
     WEEKDAYS,
     CatalogExerciseSummary,
     CatalogFilters,
     RoutineDetail,
     RoutineExercise,
 )
-from app.services.model.training_reader import TrainingReader
+from app.domain.model.training_reader import TrainingReader
 
 
 class SqliteTrainingReader(TrainingReader):

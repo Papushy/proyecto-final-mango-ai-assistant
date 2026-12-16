@@ -5,14 +5,16 @@ from datetime import date
 from itertools import zip_longest
 from typing import Any
 
-from app.services.data_model.chat_message import ToolCall
-from app.services.data_model.model_reply import ToolDefinition, ToolResult
-from app.services.data_model.training import (
+from app.domain.data_model.training import (
     CatalogExerciseSummary,
     CatalogFilters,
 )
-from app.services.model.training_reader import TrainingReader
-from app.services.model.training_writer import TrainingWriter
+from app.domain.model.training_reader import TrainingReader
+from app.domain.model.training_writer import TrainingWriter
+from app.domain.weight_guide import suggested_weight
+from app.domain.wording import TODAY
+from app.services.data_model.chat_message import ToolCall
+from app.services.data_model.model_reply import ToolDefinition, ToolResult
 from app.services.routine_changes import (
     DELETE_EXERCISE,
     DELETE_ROUTINE,
@@ -20,12 +22,10 @@ from app.services.routine_changes import (
     EDIT_ROUTINE,
     SAVE_EXERCISE,
     SAVE_ROUTINE,
-    TODAY,
     WEEKDAYS,
     WRITE_TOOLS,
     handle_change,
 )
-from app.services.weight_guide import suggested_weight
 
 GET_ROUTINE_FOR_DAY = "get_routine_for_day"
 GET_CATALOG_EXERCISES = "get_catalog_exercises"

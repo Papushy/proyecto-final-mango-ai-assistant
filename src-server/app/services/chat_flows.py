@@ -10,7 +10,7 @@ from app.services.data_model.model_reply import ToolDefinition
 from app.services.data_model.training import WEEKDAYS
 from app.services.model.chat_model import ChatModel
 from app.services.model.training_reader import TrainingReader
-from app.services.routine_changes import TODAY, normalize_text
+from app.services.routine_changes import TODAY, day_label, normalize_text
 
 OPEN_FLOW = "open_flow"
 INTENTS: tuple[str, ...] = get_args(FlowIntent)
@@ -23,6 +23,15 @@ LABELS = {
     "adapt": "adaptar una rutina",
 }
 NO_ROUTINES = "No tienes ninguna rutina guardada."
+NO_ROUTINE_THAT_DAY = "Ya no hay ninguna rutina guardada ese día."
+# El catálogo guarda los grupos sin tildes.
+MUSCLE_LABELS = {
+    "biceps": "bíceps",
+    "triceps": "tríceps",
+    "gluteos": "glúteos",
+    "cuadriceps": "cuádriceps",
+}
+FORM_REQUEST = "Elige los datos de la rutina que quieres."
 
 OPEN_FLOW_TOOL = ToolDefinition(
     OPEN_FLOW,
@@ -36,10 +45,11 @@ OPEN_FLOW_TOOL = ToolDefinition(
                 "enum": list(INTENTS),
                 "description": (
                     "recommend: recomendar o crear una rutina nueva. modify: "
-                    "cambiar una rutina guardada de forma permanente. delete: "
-                    "eliminarla. adapt: ajustarla solo para una vez, por "
-                    "ejemplo por cansancio, o pedir una rutina guardada con "
-                    "una diferencia, como sin un ejercicio."
+                    "cambiar una rutina guardada de forma permanente, también "
+                    "quitarle un ejercicio. delete: eliminar la rutina "
+                    "entera. adapt: ajustarla solo para una vez, por ejemplo "
+                    "por cansancio, o pedir la rutina guardada con una "
+                    "diferencia, como sin un ejercicio u hoy sin él."
                 ),
             },
             "day": {
@@ -107,6 +117,10 @@ def open_flow(
         day = WEEKDAYS[today.weekday()]
     if day not in WEEKDAYS:
         day = None
+    if intent == "recommend":
+        return ChatMessage(
+            "assistant", FORM_REQUEST, flow=ChatFlow(intent, "form", day)
+        )
     days: tuple[str, ...] = ()
     if intent in NEEDS_ROUTINE:
         saved = {routine.weekday for routine in training_reader.get_routines()}
@@ -115,9 +129,40 @@ def open_flow(
         if day not in saved:
             day = None
             days = tuple(weekday for weekday in WEEKDAYS if weekday in saved)
+    if intent == "delete" and day is not None:
+        return ask_deletion(training_reader, day)
     content = f"Quieres {LABELS[intent]}. Pulsa Continuar o sal sin cambios."
     return ChatMessage(
         "assistant", content, flow=ChatFlow(intent, "confirm", day, days)
+    )
+
+
+def ask_deletion(training_reader: TrainingReader, day: str) -> ChatMessage:
+    """La pregunta de sí o no antes de eliminar la rutina de un día."""
+    routine = training_reader.get_routine_for_weekday(day)
+    if routine is None:
+        return ChatMessage("assistant", NO_ROUTINE_THAT_DAY)
+    # La rutina no guarda músculos: salen de los ejercicios que están en el
+    # catálogo. Si no está ninguno, se la identifica por su nombre.
+    groups = {
+        normalize_text(exercise.name): exercise.primary_muscle_group
+        for exercise in training_reader.get_catalog_exercises(
+            muscle_group=None, equipment=None, level=None, excluded_joints=()
+        )
+    }
+    found = (groups.get(normalize_text(e.name)) for e in routine.exercises)
+    muscles = ", ".join(
+        dict.fromkeys(MUSCLE_LABELS.get(g, g) for g in found if g is not None)
+    )
+    subject = (
+        f"del {day_label(day)} y {muscles}"
+        if muscles
+        else f"«{routine.name}» del {day_label(day)}"
+    )
+    return ChatMessage(
+        "assistant",
+        f"¿Quieres eliminar la rutina {subject}?",
+        flow=ChatFlow("delete", "popup", day),
     )
 
 

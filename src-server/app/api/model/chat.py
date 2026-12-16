@@ -3,6 +3,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field, field_validator
 
+from app.api.model.routines import MAX_ROUTINE_EXERCISES, RoutineOut
+
 
 class MessageIn(BaseModel):
     role: Literal["user", "assistant"]
@@ -12,6 +14,37 @@ class MessageIn(BaseModel):
 Intent = Literal["recommend", "modify", "delete", "adapt"]
 Weekday = Literal[
     "lunes", "martes", "miercoles", "jueves", "viernes", "sabado", "domingo"
+]
+
+
+Objective = Literal["fuerza", "hipertrofia", "resistencia", "forma_general"]
+Level = Literal["principiante", "intermedio", "avanzado"]
+Equipment = Literal[
+    "peso_corporal",
+    "mancuernas",
+    "barra",
+    "kettlebell",
+    "maquina",
+    "polea",
+    "banda_elastica",
+]
+MuscleGroup = Literal[
+    "pecho",
+    "espalda",
+    "hombros",
+    "biceps",
+    "triceps",
+    "antebrazos",
+    "abdomen",
+    "lumbar",
+    "gluteos",
+    "cuadriceps",
+    "isquiotibiales",
+    "aductores",
+    "gemelos",
+]
+Joint = Literal[
+    "hombro", "codo", "muneca", "columna", "cadera", "rodilla", "tobillo"
 ]
 
 
@@ -29,7 +62,7 @@ class ChangeItem(BaseModel):
 
 class FlowOut(BaseModel):
     intent: Intent
-    step: Literal["confirm", "text", "review", "offer"]
+    step: Literal["confirm", "form", "text", "popup", "review", "offer"]
     day: Weekday | None
     days: list[Weekday]
     changes: list[ChangeItem] | None = None
@@ -73,3 +106,28 @@ class ChangeRequest(BaseModel):
 class ChangeResponse(BaseModel):
     message: MessageOut
     flow: FlowOut | None = None
+
+
+class RecommendationRequest(BaseModel):
+    chat_id: UUID | None = None
+    # El historial solo sirve para las articulaciones que ya se mencionaron.
+    messages: list[MessageIn] = Field(default_factory=list)
+    day: Weekday
+    objective: Objective
+    equipment: list[Equipment] = Field(min_length=1)
+    level: Level
+    muscle_groups: list[MuscleGroup] = Field(min_length=1)
+    # Las lesiones solo filtran esta recomendación; no se guardan.
+    injured_muscles: list[MuscleGroup] = Field(default_factory=list)
+    injured_joints: list[Joint] = Field(default_factory=list)
+    # Ejercicios de la recomendación anterior, para proponer otra distinta.
+    previous: list[str] = Field(
+        default_factory=list, max_length=MAX_ROUTINE_EXERCISES
+    )
+
+
+class RecommendationResponse(BaseModel):
+    message: MessageOut
+    chat_id: UUID
+    # Sin rutina no hay ejercicios que cumplan los datos.
+    routine: RoutineOut | None = None

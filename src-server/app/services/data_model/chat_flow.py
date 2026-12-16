@@ -3,10 +3,12 @@ from dataclasses import dataclass
 from typing import Any, Literal
 
 FlowIntent = Literal["recommend", "modify", "delete", "adapt"]
-# "confirm": solo botones, sin escribir. "text": el flujo sigue por escrito.
+# "confirm": solo botones. "form": formulario. "popup": pregunta de sí o no, y
+# el mensaje es la pregunta. En los tres no se puede escribir.
+# "text": el flujo sigue por escrito.
 # "review": se pregunta por un cambio de rutina con Sí o No.
 # "offer": se enseña la rutina ajustada y se pregunta si queda fija.
-FlowStep = Literal["confirm", "text", "review", "offer"]
+FlowStep = Literal["confirm", "form", "text", "popup", "review", "offer"]
 
 
 @dataclass(frozen=True)

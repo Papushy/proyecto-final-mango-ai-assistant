@@ -9,6 +9,7 @@ from collections.abc import Sequence
 from dataclasses import replace
 from datetime import date
 
+from app.services.chat_flows import MUSCLE_LABELS
 from app.services.data_model.chat_flow import ChatFlow, RoutineChange
 from app.services.data_model.chat_message import ChatMessage, ToolCall
 from app.services.data_model.model_reply import ToolDefinition
@@ -82,12 +83,6 @@ TOOL_DESCRIPTIONS = {
     EDIT_ROUTINE: "Cambia el nombre o el día de la rutina.",
 }
 CONTEXT_MESSAGES = 4
-_MUSCLE_LABELS = {
-    "biceps": "bíceps",
-    "triceps": "tríceps",
-    "gluteos": "glúteos",
-    "cuadriceps": "cuádriceps",
-}
 
 
 def request_changes(
@@ -387,7 +382,7 @@ def _muscles(reader: TrainingReader, routine: RoutineDetail) -> str:
     }
     found = list(
         dict.fromkeys(
-            _MUSCLE_LABELS.get(group, group)
+            MUSCLE_LABELS.get(group, group)
             for exercise in routine.exercises
             if (group := groups.get(normalize_text(exercise.name)))
         )

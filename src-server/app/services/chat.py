@@ -18,6 +18,7 @@ from app.services.joint_safety import (
     unsafe_proposal,
 )
 from app.services.model.chat_model import ChatModel
+from app.services.model.pending_changes import PendingChanges
 from app.services.model.training_reader import TrainingReader
 from app.services.model.training_writer import TrainingWriter
 from app.services.routine_changes import (
@@ -26,6 +27,8 @@ from app.services.routine_changes import (
     WRITE_TOOLS,
     collapse_spaces,
     confirmation_for,
+    handle_change,
+    is_plain_confirmation,
     proposal_text,
     rejected_write_result,
 )
@@ -100,6 +103,7 @@ FALLBACK = (
 READ_OR_DELETE = (GET_ROUTINE_FOR_DAY, DELETE_ROUTINE, DELETE_EXERCISE)
 APPLIED_PREFIX = "Cambio guardado:"
 NOTHING_SAVED = "No se ha guardado nada."
+ASK_AGAIN = f"{NOTHING_SAVED} Vuelve a pedirme el cambio y te lo propondré."
 MAX_TOOL_CALLS = 4
 
 
@@ -109,10 +113,33 @@ def reply_to_chat(
     training_writer: TrainingWriter,
     messages: Sequence[ChatMessage],
     today: date,
+    pending_changes: PendingChanges,
 ) -> ChatMessage:
+    confirmation = confirmation_for(messages)
+    plain = confirmation is not None and is_plain_confirmation(
+        messages[-1].content
+    )
+    joints = joints_to_avoid(messages)
+    # Un «sí» sin más aplica el cambio recordado sin depender del modelo. Si
+    # no se puede aplicar tal como se propuso, la conversación sigue con él.
+    if plain:
+        call = pending_changes.take(confirmation)
+        if call is not None:
+            result = handle_change(
+                training_reader,
+                training_writer,
+                call,
+                today,
+                confirmation,
+                joints,
+            )
+            if result.applied_change:
+                return ChatMessage(
+                    "assistant",
+                    f"{APPLIED_PREFIX}\n{result.applied_change}",
+                )
     tools = build_tools(training_reader.get_catalog_filters())
     system_prompt = f"{SYSTEM_PROMPT} Hoy es {weekday_for(today)}."
-    joints = joints_to_avoid(messages)
     catalog: list[CatalogExerciseSummary] = []
     allowed: list[CatalogExerciseSummary] = []
     if joints:
@@ -124,7 +151,6 @@ def reply_to_chat(
             f"{allowed_list(allowed)}"
         )
     conversation = [ChatMessage("system", system_prompt), *messages]
-    confirmation = confirmation_for(messages)
     first = chat_model.chat(conversation, tools)
     calls = first.tool_calls[:MAX_TOOL_CALLS]
     results: list[ToolResult] = []
@@ -158,6 +184,15 @@ def reply_to_chat(
         # ya no se ejecutan, así que no queda respuesta.
         if not content.strip():
             raise RuntimeError("El modelo devolvió una respuesta sin contenido")
+        for call, result in zip(calls, results):
+            if result.proposed_change:
+                pending_changes.remember(
+                    proposal_text(result.proposed_change), call
+                )
+    # Sin llamada de escritura no hay nada guardado: el texto del modelo podría
+    # afirmar lo contrario.
+    if plain and not any(call.name in WRITE_TOOLS for call in calls):
+        content = ASK_AGAIN
 
     only_saved = bool(calls) and all(c.name in READ_OR_DELETE for c in calls)
     if joints and not only_saved and unsafe_proposal(content, allowed, catalog):

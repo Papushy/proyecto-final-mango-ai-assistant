@@ -448,7 +448,7 @@ export function ConversationPage({
 
       <div className="chat-thread" role="log" aria-live="polite" aria-relevant="additions">
         {messages.length === 0 ? (
-          <p className="chat-thread__empty">
+          <p className={consentActive ? "chat-thread__empty" : "support"}>
             {consentActive
               ? "Escribe tu primer mensaje cuando quieras."
               : "Los mensajes se habilitan tras el consentimiento."}
@@ -530,6 +530,7 @@ export function ConversationPage({
             Nueva conversación
           </button>
         ) : null}
+        {consentActive && !inputLocked ? (
         <form className="chat-composer" onSubmit={(e) => void handleSend(e)}>
           <label className="visually-hidden" htmlFor="chat-input">
             Mensaje
@@ -540,16 +541,8 @@ export function ConversationPage({
             rows={1}
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
-            placeholder={
-              inputLocked
-                ? "Termina o sal del paso actual para escribir."
-                : consentActive
-                ? "Escribe tu mensaje…"
-                : "Da tu consentimiento para escribir…"
-            }
-            disabled={
-              !consentActive || sendBusy || conversationLimitHit || inputLocked
-            }
+            placeholder="Escribe tu mensaje…"
+            disabled={sendBusy || conversationLimitHit}
           />
           <button
             type="submit"
@@ -559,6 +552,7 @@ export function ConversationPage({
             {sendBusy ? "Enviando…" : "Enviar"}
           </button>
         </form>
+        ) : null}
       </div>
     </section>
   );

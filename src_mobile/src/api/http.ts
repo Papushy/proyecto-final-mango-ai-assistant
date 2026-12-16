@@ -53,7 +53,7 @@ export async function apiRequest(
       );
     }
     throw new ApiError(
-      "No se pudo conectar con el servidor. Comprueba la URL en Ajustes y que el backend esté en marcha.",
+      "No se pudo conectar con el servidor. Comprueba la URL en «Servidor» y que el backend esté en marcha.",
       "network",
     );
   } finally {

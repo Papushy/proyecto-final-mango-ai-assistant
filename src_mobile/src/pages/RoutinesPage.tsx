@@ -129,9 +129,8 @@ export function RoutinesPage({
             <li key={routine.weekday} className="routine">
               <div className="routine__main">
                 <h2 className="routine__day">{weekdayLabel(routine.weekday)}</h2>
-                <p>{routine.name}</p>
                 <p className="support">
-                  {routine.exercises.length} ejercicio
+                  {routine.name}, {routine.exercises.length} ejercicio
                   {routine.exercises.length === 1 ? "" : "s"}
                 </p>
               </div>
@@ -150,17 +149,7 @@ export function RoutinesPage({
         </ul>
       ) : null}
 
-      {freeWeekdays.length > 0 ? (
-        <button
-          type="button"
-          className="button button--primary"
-          onClick={() => setView({ kind: "create", weekday: freeWeekdays[0] })}
-          disabled={loading}
-        >
-          Nueva rutina
-        </button>
-      ) : null}
-      {freeWeekdays.length > 1 ? (
+      {sortedRoutines.length > 0 && freeWeekdays.length > 1 ? (
         <p className="support">
           Días libres:{" "}
           {freeWeekdays.map((day) => weekdayLabel(day).toLowerCase()).join(", ")}
@@ -172,9 +161,21 @@ export function RoutinesPage({
         onClick={() => void loadRoutines()}
         disabled={loading}
       >
-        Recargar
+        Recargar rutinas
       </button>
 
+      {!error && freeWeekdays.length > 0 ? (
+        <div className="dock">
+          <button
+            type="button"
+            className="button button--primary"
+            onClick={() => setView({ kind: "create", weekday: freeWeekdays[0] })}
+            disabled={loading}
+          >
+            Nueva rutina
+          </button>
+        </div>
+      ) : null}
     </section>
   );
 }

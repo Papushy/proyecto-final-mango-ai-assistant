@@ -1,5 +1,7 @@
 import logging
 import sqlite3
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import date
 from uuid import uuid4
 
@@ -21,16 +23,21 @@ from app.api.model.chat import (
     FlowOut,
     MessageIn,
     MessageOut,
+    RecommendationRequest,
+    RecommendationResponse,
 )
+from app.api.model.routines import RoutineExerciseOut, RoutineOut
 from app.services.chat import reply_to_chat
 from app.services.data_model.chat_flow import ChatFlow
 from app.services.data_model.chat_message import ChatMessage
+from app.services.data_model.recommendation import RecommendationCriteria
 from app.services.model.chat_model import ChatModel
 from app.services.model.metered_chat_model import MeteredChatModel
 from app.services.model.pending_changes import PendingChanges
 from app.services.model.training_reader import TrainingReader
 from app.services.model.training_writer import TrainingWriter
 from app.services.model.usage_store import UsageStore
+from app.services.routine_recommendation import recommend_routine
 from app.services.model.errors import (
     ModelNotFoundError,
     ModelUnavailableError,
@@ -77,7 +84,7 @@ def chat(
         ChatFlow(body.flow.intent, "text", body.flow.day) if body.flow else None
     )
     metered_model = MeteredChatModel(chat_model)
-    try:
+    with _model_errors(usage_store, str(chat_id), metered_model):
         reply = reply_to_chat(
             metered_model,
             training_reader,
@@ -88,6 +95,72 @@ def chat(
             detect_intent=open_flow is None,
             flow=open_flow,
         )
+    return ChatResponse(
+        message=MessageOut(role=reply.role, content=reply.content),
+        chat_id=chat_id,
+        flow=None
+        if reply.flow is None
+        else FlowOut(
+            intent=reply.flow.intent,
+            step=reply.flow.step,
+            day=reply.flow.day,
+            days=list(reply.flow.days),
+        ),
+    )
+
+
+@router.post("/chat/recommendation", response_model=RecommendationResponse)
+def recommendation(
+    body: RecommendationRequest,
+    chat_model: ChatModel = Depends(get_chat_model),
+    training_reader: TrainingReader = Depends(get_training_reader),
+    usage_store: UsageStore = Depends(get_usage_store),
+):
+    chat_id = body.chat_id or uuid4()
+    criteria = RecommendationCriteria(
+        day=body.day,
+        objective=body.objective,
+        equipment=tuple(body.equipment),
+        level=body.level,
+        muscle_groups=tuple(dict.fromkeys(body.muscle_groups)),
+        injured_muscles=tuple(body.injured_muscles),
+        injured_joints=tuple(body.injured_joints),
+        previous=tuple(body.previous),
+    )
+    metered_model = MeteredChatModel(chat_model)
+    with _model_errors(usage_store, str(chat_id), metered_model):
+        result = recommend_routine(
+            metered_model,
+            training_reader,
+            [ChatMessage(m.role, m.content) for m in body.messages],
+            criteria,
+        )
+    routine = result.routine
+    return RecommendationResponse(
+        message=MessageOut(role="assistant", content=result.content),
+        chat_id=chat_id,
+        routine=None
+        if routine is None
+        else RoutineOut(
+            weekday=routine.weekday,
+            name=routine.name,
+            exercises=[
+                RoutineExerciseOut(
+                    name=e.name, sets=e.sets, reps=e.reps, weight_kg=e.weight_kg
+                )
+                for e in routine.exercises
+            ],
+        ),
+    )
+
+
+@contextmanager
+def _model_errors(
+    usage_store: UsageStore, chat_id: str, metered_model: MeteredChatModel
+) -> Iterator[None]:
+    """Traduce los errores del modelo y guarda el consumo de la petición."""
+    try:
+        yield
     except ModelUnavailableError as error:
         raise HTTPException(
             status_code=503,
@@ -110,19 +183,7 @@ def chat(
             ),
         ) from error
     finally:
-        _record_usage(usage_store, str(chat_id), metered_model)
-    return ChatResponse(
-        message=MessageOut(role=reply.role, content=reply.content),
-        chat_id=chat_id,
-        flow=None
-        if reply.flow is None
-        else FlowOut(
-            intent=reply.flow.intent,
-            step=reply.flow.step,
-            day=reply.flow.day,
-            days=list(reply.flow.days),
-        ),
-    )
+        _record_usage(usage_store, chat_id, metered_model)
 
 
 def _record_usage(

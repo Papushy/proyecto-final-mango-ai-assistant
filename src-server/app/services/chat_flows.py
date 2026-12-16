@@ -23,6 +23,7 @@ LABELS = {
     "adapt": "adaptar una rutina",
 }
 NO_ROUTINES = "No tienes ninguna rutina guardada."
+FORM_REQUEST = "Elige los datos de la rutina que quieres."
 
 OPEN_FLOW_TOOL = ToolDefinition(
     OPEN_FLOW,
@@ -106,6 +107,10 @@ def open_flow(
         day = WEEKDAYS[today.weekday()]
     if day not in WEEKDAYS:
         day = None
+    if intent == "recommend":
+        return ChatMessage(
+            "assistant", FORM_REQUEST, flow=ChatFlow(intent, "form", day)
+        )
     days: tuple[str, ...] = ()
     if intent in NEEDS_ROUTINE:
         saved = {routine.weekday for routine in training_reader.get_routines()}

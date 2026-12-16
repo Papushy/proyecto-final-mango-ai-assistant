@@ -1,14 +1,21 @@
 import { FormEvent, useCallback, useEffect, useState } from "react";
+import { ApiError, formatApiError } from "../api/apiError";
 import {
   isConversationLimitError,
+  requestRecommendation,
   sendChatMessage,
   type ChatFlow,
   type ChatMessage,
   type ChatRequestError,
 } from "../api/chatClient";
+import { saveRoutine, type Routine } from "../api/routinesClient";
 import { ChatConsentPanel } from "../components/ChatConsentPanel";
 import { ChatFlowPanel } from "../components/ChatFlowPanel";
 import { ChatLegalNotices } from "../components/ChatLegalNotices";
+import {
+  RecommendationActions,
+  RecommendationFormPanel,
+} from "../components/RecommendationPanel";
 import {
   canSendChatMessage,
   isConsentRecordActive,
@@ -19,13 +26,24 @@ import {
   withdrawChatConsent,
 } from "../lib/chatConsent";
 import { exitFlow, isInputLocked } from "../lib/chatFlow";
+import {
+  DISCARDED_MESSAGE,
+  savedMessage,
+  type RecommendationForm,
+} from "../lib/recommendation";
 import { getServerBaseUrl } from "../lib/serverConfig";
 
 type ConversationPageProps = {
   serverBaseUrl?: string;
+  onRoutineSaved?: () => void;
 };
 
-export function ConversationPage({ serverBaseUrl }: ConversationPageProps) {
+type Proposal = { form: RecommendationForm; routine: Routine };
+
+export function ConversationPage({
+  serverBaseUrl,
+  onRoutineSaved,
+}: ConversationPageProps) {
   const [baseUrl, setBaseUrl] = useState(serverBaseUrl ?? "");
   const [consentActive, setConsentActive] = useState(false);
   const [consentBusy, setConsentBusy] = useState(true);
@@ -35,6 +53,9 @@ export function ConversationPage({ serverBaseUrl }: ConversationPageProps) {
   const [error, setError] = useState<string | null>(null);
   const [conversationLimitHit, setConversationLimitHit] = useState(false);
   const [flow, setFlow] = useState<ChatFlow | null>(null);
+  // Rutina recomendada a la espera de Sí, No u otra. Solo en memoria.
+  const [proposal, setProposal] = useState<Proposal | null>(null);
+  const [replacing, setReplacing] = useState(false);
 
   const refreshBaseUrl = useCallback(async () => {
     try {
@@ -98,13 +119,77 @@ export function ConversationPage({ serverBaseUrl }: ConversationPageProps) {
     setDraft("");
     setError(null);
     setConversationLimitHit(false);
+    closeFlow();
+  }
+
+  function closeFlow() {
     setFlow(null);
+    setProposal(null);
+    setReplacing(false);
   }
 
   function handleExitFlow() {
-    setFlow(null);
+    closeFlow();
     setError(null);
     setMessages(exitFlow);
+  }
+
+  function finishRecommendation(content: string) {
+    closeFlow();
+    setError(null);
+    setMessages((current) => [...current, { role: "assistant", content }]);
+  }
+
+  async function handleRecommend(
+    form: RecommendationForm,
+    previous: string[] = [],
+  ) {
+    if (!canSendChatMessage(consentActive)) {
+      setError("Debes dar tu consentimiento antes de enviar mensajes.");
+      return;
+    }
+    setError(null);
+    setSendBusy(true);
+    try {
+      // La respuesta sustituye al formulario o a la recomendación anterior.
+      const history = messages.slice(0, -1);
+      const reply = await requestRecommendation(
+        await getServerBaseUrl(),
+        history,
+        form,
+        previous,
+      );
+      // Sin rutina sigue el formulario, con el motivo como texto.
+      setMessages([...history, { role: "assistant", content: reply.content }]);
+      setProposal(reply.routine ? { form, routine: reply.routine } : null);
+    } catch (caught) {
+      const chatError = caught as ChatRequestError;
+      setError(chatError.userMessage ?? "No se pudo recomendar la rutina.");
+    } finally {
+      setSendBusy(false);
+    }
+  }
+
+  async function handleSaveProposal(replace: boolean) {
+    if (!proposal) {
+      return;
+    }
+    const { weekday, name, exercises } = proposal.routine;
+    setError(null);
+    setSendBusy(true);
+    try {
+      await saveRoutine(weekday, { name, exercises }, replace);
+      finishRecommendation(savedMessage(name, weekday));
+      onRoutineSaved?.();
+    } catch (caught) {
+      if (!replace && caught instanceof ApiError && caught.status === 409) {
+        setReplacing(true);
+      } else {
+        setError(formatApiError(caught));
+      }
+    } finally {
+      setSendBusy(false);
+    }
   }
 
   async function handleContinueFlow(day: string) {
@@ -195,6 +280,9 @@ export function ConversationPage({ serverBaseUrl }: ConversationPageProps) {
   }
 
   const inputLocked = isInputLocked(flow);
+  // El formulario ocupa el sitio del mensaje que pide los datos.
+  const formOpen = flow?.step === "form" && !proposal;
+  const visibleMessages = formOpen ? messages.slice(0, -1) : messages;
   const sendDisabled =
     sendBusy ||
     !consentActive ||
@@ -240,7 +328,7 @@ export function ConversationPage({ serverBaseUrl }: ConversationPageProps) {
           </p>
         ) : (
           <ul className="chat-thread__list">
-            {messages.map((message, index) => (
+            {visibleMessages.map((message, index) => (
               <li
                 key={`${message.role}-${index}-${message.content.slice(0, 24)}`}
                 className={
@@ -259,7 +347,30 @@ export function ConversationPage({ serverBaseUrl }: ConversationPageProps) {
         )}
       </div>
 
-      {flow ? (
+      {formOpen ? (
+        <RecommendationFormPanel
+          intro={messages[messages.length - 1]?.content ?? ""}
+          day={flow.day}
+          busy={sendBusy || !consentActive}
+          onSubmit={(form) => void handleRecommend(form)}
+          onExit={handleExitFlow}
+        />
+      ) : proposal ? (
+        <RecommendationActions
+          replaceDay={replacing ? proposal.routine.weekday : null}
+          busy={sendBusy}
+          retryDisabled={!consentActive}
+          onSave={(replace) => void handleSaveProposal(replace)}
+          onDiscard={() => finishRecommendation(DISCARDED_MESSAGE)}
+          onRetry={() =>
+            void handleRecommend(
+              proposal.form,
+              proposal.routine.exercises.map((exercise) => exercise.name),
+            )
+          }
+          onKeep={() => setReplacing(false)}
+        />
+      ) : flow ? (
         <ChatFlowPanel
           key={messages.length}
           flow={flow}
@@ -281,7 +392,7 @@ export function ConversationPage({ serverBaseUrl }: ConversationPageProps) {
           onChange={(e) => setDraft(e.target.value)}
           placeholder={
             inputLocked
-              ? "Continúa o sal para volver a escribir."
+              ? "Termina o sal del paso actual para escribir."
               : consentActive
               ? "Escribe tu mensaje…"
               : "Da tu consentimiento para escribir…"

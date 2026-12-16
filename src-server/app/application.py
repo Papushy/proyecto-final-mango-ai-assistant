@@ -22,7 +22,7 @@ from app.llm.model.ollama_chat import OllamaChatModel
 from app.services.model.chat_model import ChatModel
 
 OLLAMA_HOST = "http://127.0.0.1:11434"
-DEFAULT_MODEL = "qwen3.5:9b"
+DEFAULT_MODEL = "qwen3.5:4b"
 MODEL_VARIABLE = "MANGO_OLLAMA_MODEL"
 CLOUD_SUFFIXES = (":cloud", "-cloud")
 

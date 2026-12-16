@@ -20,9 +20,9 @@ from app.services.model.errors import RoutineNotFoundError
 @pytest.mark.parametrize(
     "environ, expected",
     [
-        ({}, "qwen3.5:9b"),
-        ({"MANGO_OLLAMA_MODEL": ""}, "qwen3.5:9b"),
-        ({"MANGO_OLLAMA_MODEL": "   "}, "qwen3.5:9b"),
+        ({}, "qwen3.5:4b"),
+        ({"MANGO_OLLAMA_MODEL": ""}, "qwen3.5:4b"),
+        ({"MANGO_OLLAMA_MODEL": "   "}, "qwen3.5:4b"),
         ({"MANGO_OLLAMA_MODEL": "otro:1b"}, "otro:1b"),
         ({"MANGO_OLLAMA_MODEL": "  otro:1b  "}, "otro:1b"),
         ({"MANGO_OLLAMA_MODEL": "cloud-coder:1b"}, "cloud-coder:1b"),

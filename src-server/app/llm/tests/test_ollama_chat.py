@@ -83,7 +83,7 @@ def test_chat_usage_is_zero_when_ollama_reports_no_counts():
     assert (reply.usage.prompt_tokens, reply.usage.completion_tokens) == (0, 0)
 
 
-@pytest.mark.parametrize("model", ["qwen3.5:9b", "llama3.2"])
+@pytest.mark.parametrize("model", ["qwen3.5:4b", "llama3.2"])
 def test_chat_disables_thinking_for_any_model(model):
     client = FakeClient()
 

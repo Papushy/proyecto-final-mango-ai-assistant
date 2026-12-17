@@ -1,4 +1,4 @@
-import type { RoutineExercise } from "../api/routinesClient";
+import type { RoutineExercise } from "../shared/routine";
 import { parsePositiveInteger } from "./exerciseNumbers";
 
 /** Lo escrito en las celdas. Vacío significa sin anotar. */

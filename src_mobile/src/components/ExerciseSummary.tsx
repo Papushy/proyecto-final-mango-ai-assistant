@@ -1,4 +1,4 @@
-import type { RoutineExercise } from "../api/routinesClient";
+import type { RoutineExercise } from "../shared/routine";
 
 /** El peso es el dato grande; lo que no está anotado no se muestra. */
 export function ExerciseSummary({ exercise }: { exercise: RoutineExercise }) {

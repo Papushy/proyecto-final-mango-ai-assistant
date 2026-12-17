@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { formatApiError } from "../api/apiError";
-import type { Routine } from "../api/routinesClient";
+import type { Routine } from "../shared/routine";
 import { listRoutines } from "../api/routinesClient";
 import { DuplicateRoutine } from "../components/routines/DuplicateRoutine";
 import { RoutineEditor } from "../components/routines/RoutineEditor";

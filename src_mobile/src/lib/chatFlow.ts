@@ -1,4 +1,4 @@
-import type { ChatFlow, ChatMessage } from "../api/chatClient";
+import type { ChatFlow, ChatMessage } from "../shared/chat";
 import { weekdayLabel } from "./weekdays";
 
 export const FLOW_TITLES: Record<ChatFlow["intent"], string> = {

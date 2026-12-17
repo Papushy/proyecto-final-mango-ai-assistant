@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { ChatFlow } from "../api/chatClient";
+import type { ChatFlow } from "../shared/chat";
 import { FLOW_TITLES, canContinueFlow } from "../lib/chatFlow";
 import { weekdayLabel } from "../lib/weekdays";
 

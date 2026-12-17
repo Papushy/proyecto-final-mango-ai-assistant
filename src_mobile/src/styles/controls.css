@@ -1,0 +1,130 @@
+/* Botones */
+
+.button {
+  min-height: var(--control);
+  padding: var(--s2) var(--s3);
+  border: 0;
+  border-radius: var(--radius);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.button:disabled {
+  cursor: default;
+}
+
+.button--primary {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.button--danger-fill {
+  background: var(--danger);
+  color: var(--on-accent);
+}
+
+.button--text {
+  align-self: flex-start;
+  justify-self: start;
+  text-align: left;
+  min-height: var(--tap);
+  padding-inline: 0;
+  background: none;
+  color: var(--accent);
+}
+
+.button--danger {
+  color: var(--danger);
+}
+
+.button--primary:disabled,
+.button--danger-fill:disabled {
+  background: var(--surface);
+  color: var(--text-2);
+}
+
+.button--text:disabled {
+  color: var(--text-2);
+}
+
+.button-row {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--s4);
+}
+
+.button-row > .button--primary,
+.button-row > .button--danger-fill {
+  flex-basis: 100%;
+}
+
+/* Campos */
+
+.field,
+.settings-form {
+  display: grid;
+  gap: var(--s1);
+}
+
+.field > span,
+.settings-form__label {
+  font-size: var(--support);
+  color: var(--text-2);
+}
+
+.field input,
+.field select,
+.settings-form__input,
+.chat-composer__input {
+  width: 100%;
+  min-width: 0;
+  min-height: var(--control);
+  padding: var(--s3);
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+input[type="checkbox"] {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  accent-color: var(--accent);
+}
+
+.form-message {
+  font-size: var(--support);
+}
+
+.form-message--error {
+  color: var(--danger);
+}
+
+/* Plegables */
+
+.disclosure > summary {
+  display: flex;
+  align-items: center;
+  min-height: var(--tap);
+  list-style: none;
+  color: var(--accent);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.disclosure > summary::-webkit-details-marker {
+  display: none;
+}
+
+.disclosure > * + * {
+  margin-top: var(--s2);
+}
+
+.disclosure > .button {
+  display: block;
+  text-align: left;
+}
+
+.server-panel__current {
+  word-break: break-all;
+}

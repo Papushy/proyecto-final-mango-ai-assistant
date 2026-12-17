@@ -14,13 +14,15 @@ from app.application import create_app
 from app.database.dao.exercises import create_exercise
 from app.database.dao.routines import create_routine
 from app.llm.model.ollama_chat import OllamaChatModel
-from app.services.chat import APPLIED_PREFIX, PROFESSIONAL_NOTICE, SYSTEM_PROMPT
-from app.services.routine_changes import PROPOSAL_PREFIX
-from app.services.chat_tools import (
+from app.domain.joint_safety import PROFESSIONAL_NOTICE
+from app.services.chat.prompts import SYSTEM_PROMPT
+from app.services.routine_changes.confirmation import APPLIED_PREFIX
+from app.services.routine_changes.confirmation import PROPOSAL_PREFIX
+from app.services.chat_tools.definitions import (
     GET_CATALOG_EXERCISES,
     GET_ROUTINE_FOR_DAY,
-    weekday_for,
 )
+from app.services.chat_tools.execution import weekday_for
 from app.services.data_model.chat_message import ChatMessage, ToolCall
 from app.services.data_model.model_reply import ModelReply
 

@@ -6,11 +6,9 @@ from app.domain.joint_safety import PROFESSIONAL_NOTICE
 from app.services.data_model.chat_message import ChatMessage, ToolCall
 from app.services.data_model.model_reply import ModelReply
 from app.services.data_model.recommendation import RecommendationCriteria
-from app.services.routine_recommendation import (
-    NO_EXERCISES,
-    PROPOSE_ROUTINE,
-    recommend_routine,
-)
+from app.services.routine_recommendation.proposal import PROPOSE_ROUTINE
+from app.services.routine_recommendation.recommend import recommend_routine
+from app.services.routine_recommendation.texts import NO_EXERCISES
 
 
 class FakeChatModel:

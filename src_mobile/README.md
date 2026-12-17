@@ -49,11 +49,12 @@ En la app, el bloque **Servidor** permite cambiar y guardar la URL base del back
 
 ## Estructura del frontend
 
-- `src/pages/`: pantallas de conversación y rutinas
-- `src/api/`: clientes HTTP hacia `POST /chat` y el REST de rutinas (`chatClient`, `routinesClient`)
+- `src/pages/`: pantallas de conversación y rutinas; los hooks con la lógica de la conversación en `pages/conversation/`
+- `src/api/`: clientes HTTP hacia `POST /chat` y el REST de rutinas (`chatClient`, `chatError`, `routinesClient`)
 - `src/lib/`: URL del servidor (`serverConfig`), consentimiento del chat (`chatConsent`, `chatConsentGate`) y textos legales (`legalCopy`)
+- `src/shared/`: tipos de la conversación y de las rutinas que usan las demás carpetas
 - `src/components/`: navegación inferior, formulario de servidor, avisos legales y flujo de consentimiento en el chat
-- `src/styles/theme.css`: tema oscuro Mango (`#000`, primario `#2563EB`, acentos `#22C55E` y `#FACC15`)
+- `src/styles/`: `theme.css` importa un fichero por zona de la interfaz; tema oscuro Mango (`#000`, primario `#2563EB`, acentos `#22C55E` y `#FACC15`)
 
 ## Tests
 

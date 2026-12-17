@@ -1,0 +1,79 @@
+:root {
+  color-scheme: light;
+  --bg: #f7f7f8;
+  --surface: #ebebee;
+  --text: #141416;
+  --text-2: #5c5c64;
+  --accent: #2438c7;
+  --on-accent: #fff;
+  --danger: #b3261e;
+
+  --title: 1.75rem;
+  --body: 1rem;
+  --support: 0.875rem;
+
+  --s1: 4px;
+  --s2: 8px;
+  --s3: 16px;
+  --s4: 24px;
+  --s5: 40px;
+
+  --radius: 12px;
+  --tap: 48px;
+  --control: 52px;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 100%;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.45;
+  background: var(--bg);
+  color: var(--text);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+h1,
+h2,
+p,
+ul {
+  margin: 0;
+  padding: 0;
+}
+
+ul {
+  list-style: none;
+}
+
+h1 {
+  font-size: var(--title);
+  font-weight: 600;
+  line-height: 1.15;
+}
+
+h2 {
+  font-size: var(--body);
+  font-weight: 600;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}

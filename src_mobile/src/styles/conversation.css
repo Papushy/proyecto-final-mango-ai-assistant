@@ -1,0 +1,125 @@
+/* Conversación */
+
+.conversation-screen {
+  gap: var(--s4);
+}
+
+.chat-consent,
+.chat-consent__form,
+.chat-flow,
+.chat-flow__fields {
+  display: grid;
+  gap: var(--s3);
+}
+
+.chat-consent__checkbox,
+.multi-select__option {
+  display: flex;
+  gap: var(--s2);
+  align-items: center;
+  min-height: var(--tap);
+}
+
+.chat-thread__list {
+  display: grid;
+  gap: var(--s4);
+}
+
+.chat-thread__empty {
+  margin-top: var(--s5);
+  font-size: var(--title);
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.message {
+  display: grid;
+  gap: var(--s3);
+}
+
+.message--user {
+  margin-left: var(--s5);
+  text-align: right;
+  color: var(--text-2);
+}
+
+.message__text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.proposal {
+  scroll-margin-top: var(--s4);
+  display: grid;
+  gap: var(--s1);
+}
+
+.proposal__name {
+  font-size: var(--title);
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+
+.proposal .rows {
+  margin-top: var(--s3);
+}
+
+.chat-thread__end {
+  margin-top: auto;
+  scroll-margin-bottom: calc(var(--control) + var(--s5));
+}
+
+.chat-dock {
+  position: sticky;
+  bottom: var(--safe-bottom);
+  display: grid;
+  gap: var(--s2);
+  padding: var(--s2) 0;
+  background: var(--bg);
+}
+
+.chat-composer {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+}
+
+.chat-composer__input {
+  resize: none;
+  field-sizing: content;
+  max-height: 10rem;
+}
+
+/* Desplegables simples y múltiples se ven igual. */
+.field select,
+select.settings-form__input,
+.multi-select > summary {
+  appearance: none;
+  display: block;
+  list-style: none;
+  padding-right: var(--s5);
+  background: var(--surface)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%235c5c64' stroke-width='2'/%3E%3C/svg%3E")
+    no-repeat right var(--s3) center;
+  cursor: pointer;
+}
+
+.multi-select > summary::-webkit-details-marker {
+  display: none;
+}
+
+.chat-flow__heading {
+  font-size: var(--title);
+  line-height: 1.15;
+}
+
+.chat-flow__fields > .disclosure > .settings-form {
+  margin-top: var(--s3);
+}
+
+.multi-select__options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  column-gap: var(--s3);
+  padding-top: var(--s2);
+}

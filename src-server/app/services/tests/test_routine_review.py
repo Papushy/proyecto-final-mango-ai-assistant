@@ -1,51 +1,24 @@
-from datetime import date
-
 import pytest
 
-from app.database.model.sqlite_training_reader import SqliteTrainingReader
 from app.database.model.sqlite_training_writer import SqliteTrainingWriter
-from app.database.sqlite.initialize import initialize_database
 from app.domain.data_model.training import RoutineDetail, RoutineExercise
 from app.domain.joint_safety import PROFESSIONAL_NOTICE
-from app.services.chat import reply_to_chat
+from app.services.chat.reply import reply_to_chat
 from app.services.data_model.chat_flow import ChatFlow
 from app.services.data_model.chat_message import ChatMessage, ToolCall
 from app.services.data_model.model_reply import ModelReply
 from app.services.model.pending_changes import PendingChanges
-from app.services.routine_review import (
+from app.services.routine_review.adjustment import PERMANENT_QUESTION
+from app.services.routine_review.scope import SKIPPED
+from app.services.routine_review.steps import (
     DISCARDED,
     FINISHED,
     KEPT,
     NOT_APPLIED,
-    PERMANENT_QUESTION,
     QUESTION,
-    SKIPPED,
     decide_change,
 )
-
-TODAY = date(2026, 12, 14)  # lunes
-
-
-class FakeChatModel:
-    def __init__(self, *replies):
-        self.replies = list(replies)
-        self.calls = []
-
-    def chat(self, messages, tools=()):
-        self.calls.append(list(messages))
-        return self.replies[len(self.calls) - 1]
-
-
-@pytest.fixture
-def database_path(tmp_path):
-    path = tmp_path / "mango.db"
-    initialize_database(path)
-    return path
-
-
-@pytest.fixture
-def reader(database_path):
-    return SqliteTrainingReader(database_path)
+from app.services.tests.conftest import TODAY, FakeChatModel
 
 
 @pytest.fixture

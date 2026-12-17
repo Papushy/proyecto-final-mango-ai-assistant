@@ -2,11 +2,11 @@ from datetime import date
 
 from app.domain.data_model.training import RoutineDetail, RoutineExercise
 from app.services.data_model.chat_message import ToolCall
-from app.services.routine_changes import (
+from app.services.routine_changes.corrections import keep_added
+from app.services.routine_changes.tool_names import (
     EDIT_EXERCISE,
     SAVE_EXERCISE,
     SAVE_ROUTINE,
-    keep_added,
 )
 
 MONDAY = date(2026, 12, 14)

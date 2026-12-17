@@ -68,6 +68,7 @@ El servidor pide al modelo que no razone y a Ollama que mantenga el modelo carga
 
 - **Petición:** `{"telemetry_consent": false, "messages": [{"role": "user", "content": "..."}]}`. `telemetry_consent` es opcional y por defecto `false`. Cada mensaje tiene `role` (`user` o `assistant`) y `content` con al menos un carácter que no sea espacio, así que un mensaje en blanco da el 422 sin `code`; hay al menos un mensaje y el último es del usuario.
 - **200:** `{"message": {"role": "assistant", "content": "..."}}`, con `flow` cuando hay un flujo abierto.
+- **Límites de uso:** un mensaje del usuario de más de 2000 caracteres da 422 con `"code": "message_too_long"`; más de 10 peticiones por minuto a `/chat` y `/chat/recommendation` dan 429; cada respuesta del modelo tiene como máximo 1024 tokens, y una llamada al modelo que pase de 180 segundos da 504. Los botones de `/chat/changes` no llaman al modelo y no cuentan.
 - **422 con `"code": "conversation_limit"`:** la conversación pasa de 50 mensajes. El servidor no llama al modelo y `detail` pide empezar una conversación nueva.
 - **422 sin `code`:** la petición no tiene la forma de arriba. El servidor no llama al modelo y `detail` lista los errores sin repetir el texto enviado.
 - **503:** Ollama no está en marcha, corta la conexión a media respuesta, no tiene el modelo descargado o el modelo no admite funciones. `detail` dice cuál de estas causas es.

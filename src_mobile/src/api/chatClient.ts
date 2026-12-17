@@ -115,6 +115,14 @@ export function userMessageFromChatHttpStatus(
     };
   }
 
+  if (status === 504) {
+    return {
+      status,
+      code,
+      userMessage: detail ?? "El modelo ha tardado demasiado. Inténtalo de nuevo.",
+    };
+  }
+
   if (status >= 500) {
     return {
       status,
@@ -196,7 +204,7 @@ export async function sendChatMessage(
   baseUrl: string,
   messages: ChatMessage[],
   fetchImpl: typeof fetch = fetch,
-  timeoutMs = 120_000,
+  timeoutMs = 190_000,
   flow?: Pick<ChatFlow, "intent" | "day">,
   telemetryConsent = false,
 ): Promise<ChatReply> {
@@ -245,7 +253,7 @@ export async function requestRecommendation(
   form: RecommendationForm,
   previous: string[] = [],
   fetchImpl: typeof fetch = fetch,
-  timeoutMs = 120_000,
+  timeoutMs = 190_000,
   telemetryConsent = false,
 ): Promise<{ content: string; routine: Routine | null }> {
   const reply = await postChat(

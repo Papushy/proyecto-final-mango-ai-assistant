@@ -57,7 +57,7 @@ def test_chat_sends_model_and_messages():
                 {"role": "system", "content": "prompt"},
                 {"role": "user", "content": "hola"},
             ],
-            "options": {"num_ctx": 16384},
+            "options": {"num_ctx": 16384, "num_predict": 1024},
             "think": False,
             "keep_alive": "30m",
         }
@@ -180,9 +180,9 @@ def test_network_errors_become_model_unavailable(error):
 
 
 def test_other_transport_errors_propagate():
-    error = httpx.ReadTimeout("tarda demasiado")
+    error = httpx.UnsupportedProtocol("otro fallo")
 
-    with pytest.raises(httpx.ReadTimeout) as raised:
+    with pytest.raises(httpx.UnsupportedProtocol) as raised:
         OllamaChatModel("un-modelo", FakeClient(error=error)).chat(MESSAGES)
 
     assert raised.value is error

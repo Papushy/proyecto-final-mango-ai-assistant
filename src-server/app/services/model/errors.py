@@ -10,8 +10,10 @@ __all__ = [
     "DomainError",
     "ExerciseNotFoundError",
     "ModelNotFoundError",
+    "ModelTimeoutError",
     "ModelUnavailableError",
     "ModelWithoutToolsError",
+    "RateLimitedError",
     "RoutineDayTakenError",
     "RoutineFullError",
     "RoutineNotFoundError",
@@ -36,3 +38,11 @@ class ModelWithoutToolsError(Exception):
     def __init__(self, model: str) -> None:
         super().__init__(model)
         self.model = model
+
+
+class ModelTimeoutError(Exception):
+    """El modelo tarda más de lo que se espera."""
+
+
+class RateLimitedError(Exception):
+    """Demasiadas peticiones seguidas."""

@@ -7,6 +7,9 @@ type DeleteRoutinePopupProps = {
   onConfirm: () => void;
   onCancel: () => void;
   confirmLabel?: string;
+  cancelLabel?: string;
+  /** Sin rojo cuando confirmar no borra nada. */
+  destructive?: boolean;
 };
 
 export function DeleteRoutinePopup({
@@ -16,6 +19,8 @@ export function DeleteRoutinePopup({
   onConfirm,
   onCancel,
   confirmLabel = "Eliminar rutina",
+  cancelLabel = "Cancelar",
+  destructive = true,
 }: DeleteRoutinePopupProps) {
   const dialog = useRef<HTMLDialogElement>(null);
 
@@ -48,7 +53,7 @@ export function DeleteRoutinePopup({
       <div className="button-row">
         <button
           type="button"
-          className="button button--danger-fill"
+          className={`button ${destructive ? "button--danger-fill" : "button--primary"}`}
           disabled={busy}
           onClick={onConfirm}
         >
@@ -61,7 +66,7 @@ export function DeleteRoutinePopup({
           onClick={onCancel}
           autoFocus
         >
-          Cancelar
+          {cancelLabel}
         </button>
       </div>
     </dialog>

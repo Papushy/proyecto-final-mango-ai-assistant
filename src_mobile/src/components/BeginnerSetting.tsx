@@ -1,5 +1,9 @@
 import { useEffect, useState } from "react";
-import { isBeginner, setBeginner } from "../lib/beginnerSetting";
+import {
+  isBeginner,
+  onBeginnerChange,
+  setBeginner,
+} from "../lib/beginnerSetting";
 
 export function BeginnerSetting() {
   const [checked, setChecked] = useState(false);
@@ -9,6 +13,7 @@ export function BeginnerSetting() {
     void isBeginner()
       .then(setChecked)
       .catch(() => setError("No se pudo leer tu nivel."));
+    return onBeginnerChange(setChecked);
   }, []);
 
   async function change(value: boolean) {

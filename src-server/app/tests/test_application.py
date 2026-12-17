@@ -55,7 +55,7 @@ def test_app_uses_local_ollama_and_ignores_environment_proxy(monkeypatch):
 
     app = application.create_app()
 
-    assert created == [{"host": "http://127.0.0.1:11434", "trust_env": False}]
+    assert created == [{"host": "http://127.0.0.1:11434", "trust_env": False, "timeout": 180}]
     assert app.state.chat_model.model == "otro:1b"
 
 

@@ -15,10 +15,13 @@ from app.services.model.agent_telemetry import AgentTelemetry
 from app.services.model.chat_model import ChatModel
 from app.services.model.errors import (
     ModelNotFoundError,
+    ModelTimeoutError,
     ModelUnavailableError,
     ModelWithoutToolsError,
+    RateLimitedError,
 )
 from app.services.model.pending_changes import PendingChanges
+from app.services.model.rate_limiter import RateLimiter
 from app.services.model.routine_mapping import RoutineMapping
 from app.services.routine_recommendation import recommend_routine
 from app.services.routine_review import NOT_APPLIED, decide_change
@@ -27,6 +30,8 @@ _ERROR_CODES = {
     ModelUnavailableError: "model_unavailable",
     ModelNotFoundError: "model_not_found",
     ModelWithoutToolsError: "model_without_tools",
+    ModelTimeoutError: "model_timeout",
+    RateLimitedError: "rate_limited",
 }
 
 
@@ -44,6 +49,7 @@ class ChatService:
         telemetry: AgentTelemetry,
         pending_changes: PendingChanges,
         today: date,
+        rate_limiter: RateLimiter,
     ) -> None:
         self._chat_model = chat_model
         self._reader = reader
@@ -51,6 +57,7 @@ class ChatService:
         self._telemetry = telemetry
         self._pending_changes = pending_changes
         self._today = today
+        self._rate_limiter = rate_limiter
 
     def reply(
         self,
@@ -60,6 +67,7 @@ class ChatService:
     ) -> ChatMessage:
         """Responde al último mensaje; sin flujo abierto detecta la intención."""
         with self._tracked(consent, flow.intent if flow else "chat") as event:
+            self._check_rate()
             reply = reply_to_chat(
                 self._chat_model,
                 self._reader,
@@ -81,6 +89,7 @@ class ChatService:
         consent: bool = False,
     ) -> RecommendationResult:
         with self._tracked(consent, "recommend") as event:
+            self._check_rate()
             result = recommend_routine(
                 self._chat_model, self._reader, messages, criteria
             )
@@ -106,6 +115,17 @@ class ChatService:
                 event.outcome = "failed"
                 event.error_code = "change_not_applied"
         return reply
+
+    def record_rejection(
+        self, action: str, error_code: str, consent: bool
+    ) -> None:
+        """Una petición rechazada antes de llamar al modelo."""
+        if consent:
+            self._telemetry.record(AgentEvent(action, "failed", error_code))
+
+    def _check_rate(self) -> None:
+        if not self._rate_limiter.allow():
+            raise RateLimitedError()
 
     @contextmanager
     def _tracked(self, consent: bool, action: str) -> Iterator[AgentEvent]:

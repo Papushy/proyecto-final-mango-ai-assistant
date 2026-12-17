@@ -18,11 +18,12 @@ from app.api.routines import router as routines_router
 from app.database.model.sqlite_training_reader import SqliteTrainingReader
 from app.database.model.sqlite_training_writer import SqliteTrainingWriter
 from app.database.sqlite.initialize import DATABASE_PATH, initialize_database
-from app.llm.model.ollama_chat import OllamaChatModel
+from app.llm.model.ollama_chat import TIMEOUT_SECONDS, OllamaChatModel
 from app.services.model.agent_telemetry import AgentTelemetry
 from app.services.model.chat_model import ChatModel
 from app.services.model.chat_service import ChatService
 from app.services.model.pending_changes import PendingChanges
+from app.services.model.rate_limiter import RateLimiter
 from app.services.model.routine_service import RoutineService
 from app.telemetry.model.posthog_telemetry import NoTelemetry, PosthogTelemetry
 
@@ -141,7 +142,9 @@ def create_app(
         chat_model = OllamaChatModel(
             model_from_environment(os.environ),
             ollama.Client(
-                host=ollama_host_from_environment(os.environ), trust_env=False
+                host=ollama_host_from_environment(os.environ),
+                trust_env=False,
+                timeout=TIMEOUT_SECONDS,
             ),
         )
 
@@ -171,6 +174,7 @@ def create_app(
     app.state.today = today
     app.state.telemetry = telemetry
     app.state.pending_changes = PendingChanges()
+    app.state.rate_limiter = RateLimiter()
     # Se leen de app.state en cada petición para poder sustituir un adaptador.
     state = app.state
     state.chat_service = lambda: ChatService(
@@ -180,6 +184,7 @@ def create_app(
         state.telemetry,
         state.pending_changes,
         state.today(),
+        state.rate_limiter,
     )
     state.routine_service = lambda: RoutineService(
         state.training_reader, state.training_writer

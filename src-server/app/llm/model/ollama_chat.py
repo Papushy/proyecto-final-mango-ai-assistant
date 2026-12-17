@@ -9,12 +9,16 @@ from app.services.data_model.model_reply import ModelReply, ToolDefinition
 from app.services.model.chat_model import ChatModel
 from app.services.model.errors import (
     ModelNotFoundError,
+    ModelTimeoutError,
     ModelUnavailableError,
     ModelWithoutToolsError,
 )
 
 CONTEXT_LENGTH = 16384
 KEEP_ALIVE = "30m"
+MAX_RESPONSE_TOKENS = 1024
+# Segundos que se espera cada llamada al modelo.
+TIMEOUT_SECONDS = 180
 
 
 class OllamaChatModel(ChatModel):
@@ -37,11 +41,16 @@ class OllamaChatModel(ChatModel):
             response = self._client.chat(
                 model=self.model,
                 messages=[_to_ollama_message(message) for message in messages],
-                options={"num_ctx": CONTEXT_LENGTH},
+                options={
+                    "num_ctx": CONTEXT_LENGTH,
+                    "num_predict": MAX_RESPONSE_TOKENS,
+                },
                 think=False,
                 keep_alive=KEEP_ALIVE,
                 **tool_arguments,
             )
+        except httpx.TimeoutException as exc:
+            raise ModelTimeoutError() from exc
         except (
             ConnectionError,
             httpx.NetworkError,

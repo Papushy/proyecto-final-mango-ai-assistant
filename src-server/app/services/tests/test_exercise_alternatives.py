@@ -6,7 +6,7 @@ from app.database.model.sqlite_training_reader import SqliteTrainingReader
 from app.database.model.sqlite_training_writer import SqliteTrainingWriter
 from app.database.sqlite.initialize import initialize_database
 from app.domain.joint_safety import STOP_TRAINING_NOTICE, pain_again
-from app.services.chat import STOP_TRAINING_PROMPT, SYSTEM_PROMPT, reply_to_chat
+from app.services.chat import SWAP_FALLBACK, SYSTEM_PROMPT, reply_to_chat
 from app.services.data_model.chat_message import ChatMessage
 from app.services.data_model.model_reply import ModelReply
 from app.services.exercise_alternatives import (
@@ -96,8 +96,7 @@ def test_without_a_safe_option_offers_one_loaded_exercise_and_the_advice(reader)
     assert "no hay ningún otro ejercicio de pecho sin cargar hombro" in (
         context.prompt
     )
-    assert context.loaded_option.name == "Press de pecho en máquina"
-    assert context.loaded_option.equipment != "peso_corporal"
+    assert [e.name for e in context.options] == ["Press de pecho en máquina"]
     assert "bajar considerablemente el peso" in context.prompt
     assert "parar si nota dolor" in context.prompt
 
@@ -118,7 +117,7 @@ def test_safe_options_come_from_the_same_muscle(reader):
     }
     names = context.prompt.split(": ", 1)[1].removesuffix(". No propongas otros.")
     assert set(names.split("; ")) <= safe - {"Flexiones"}
-    assert context.loaded_option is None
+    assert {e.primary_muscle_group for e in context.options} == {"pecho"}
     assert "bajar" not in context.prompt
 
 
@@ -147,25 +146,29 @@ def test_the_model_writes_the_reply_with_the_catalog_data(database_path):
     assert answer in reply.content
 
 
-def test_repeated_pain_asks_the_model_for_the_advice(database_path):
-    model = FakeChatModel(ModelReply("Consejo: Deja de entrenar y acude a un médico."))
-
-    reply = ask(model, database_path, "me duele el hombro", "me sigue doliendo")
-
-    assert STOP_TRAINING_PROMPT in model.calls[0][0].content
-    assert reply.content.endswith("Consejo: Deja de entrenar y acude a un médico.")
-
-
-def test_repeated_pain_corrects_a_proposed_exercise(database_path):
+def test_a_swap_only_shows_the_model_the_same_muscle(database_path):
     model = FakeChatModel(
-        ModelReply("Prueba Press de pecho en máquina."),
-        ModelReply("Prueba Press de pecho en máquina."),
+        ModelReply("Extensión de tríceps en polea."),
+        ModelReply("Extensión de tríceps en polea."),
     )
 
-    reply = ask(model, database_path, "me duele el hombro", "me sigue doliendo")
+    reply = ask(model, database_path, PUSH_UPS)
 
-    assert len(model.calls) == 2
-    assert reply.content.endswith(STOP_TRAINING_NOTICE)
+    system = model.calls[0][0].content
+    assert "Press de pecho en máquina" in system
+    assert "Extensión de tríceps" not in system
+    assert SWAP_FALLBACK in reply.content
+    assert "Press de pecho en máquina" in reply.content
+    assert "Extensión de tríceps" not in reply.content
+
+
+def test_repeated_pain_answers_only_the_advice(database_path):
+    model = FakeChatModel()
+
+    reply = ask(model, database_path, PUSH_UPS, PUSH_UPS)
+
+    assert reply.content == STOP_TRAINING_NOTICE
+    assert model.calls == []
 
 
 @pytest.mark.parametrize(
@@ -180,3 +183,20 @@ def test_repeated_pain_corrects_a_proposed_exercise(database_path):
 )
 def test_pain_mentioned_again(said, expected):
     assert pain_again([ChatMessage("user", text) for text in said]) is expected
+
+
+def test_a_swap_request_never_opens_a_flow(database_path):
+    model = FakeChatModel(ModelReply("Press de pecho en máquina."))
+
+    reply = reply_to_chat(
+        model,
+        SqliteTrainingReader(database_path),
+        SqliteTrainingWriter(database_path),
+        [ChatMessage("user", "no quiero hacer flexiones, recomiéndame un ejercicio")],
+        date(2026, 12, 14),
+        PendingChanges(),
+        detect_intent=True,
+    )
+
+    assert len(model.calls) == 1
+    assert reply.flow is None

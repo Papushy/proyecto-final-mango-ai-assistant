@@ -16,7 +16,7 @@ from app.domain.joint_safety import (
 from app.domain.load_policy import GUIDANCE_NOTE, dictated_weight
 from app.domain.model.training_reader import TrainingReader
 from app.domain.model.training_writer import TrainingWriter
-from app.domain.wording import collapse_spaces
+from app.domain.wording import collapse_spaces, normalize_text
 from app.services.chat_flows import ask_deletion, detect_flow, flow_prompt
 from app.services.chat_tools import (
     GET_ROUTINE_FOR_DAY,
@@ -119,15 +119,10 @@ CORRECTION = (
     "ningún otro. Si un grupo muscular pedido no tiene ejercicios admitidos, "
     "dilo."
 )
-STOP_TRAINING_PROMPT = (
-    "El usuario repite que tiene dolor. No propongas ningún ejercicio, "
-    "alternativa ni rutina. Incluye este consejo: «Consejo: Deja de entrenar y "
-    "acude a un médico.»"
-)
-STOP_CORRECTION = (
-    "Corrige tu respuesta anterior: el usuario repite que tiene dolor, así que "
-    "no propongas ningún ejercicio. Aconséjale solo dejar de entrenar y acudir "
-    "a un médico."
+# La opción puede cargar la articulación que duele: no se dice lo contrario.
+SWAP_FALLBACK = (
+    "Solo puedo proponerte esto para ese cambio. Si carga la zona que te duele, "
+    "baja considerablemente el peso y para si notas dolor."
 )
 FALLBACK = (
     "Solo puedo proponerte estos ejercicios del catálogo, que no cargan las "
@@ -141,6 +136,10 @@ BEGINNER_PROMPT = (
     "orientativo."
 )
 _KILOS = re.compile(r"\d\s*(kg|kilo)", re.IGNORECASE)
+# Sobre el texto normalizado (ver normalize_text).
+_ASKS_SWAP = re.compile(
+    r"\b(recomiend\w*|alternativas?|en vez de|en lugar de|con que)\b"
+)
 NOTHING_SAVED = "No se ha guardado nada."
 ASK_AGAIN = f"{NOTHING_SAVED} Vuelve a pedirme el cambio y te lo propondré."
 MAX_TOOL_CALLS = 4
@@ -163,7 +162,10 @@ def reply_to_chat(
         messages[-1].content
     )
     joints = joints_to_avoid(messages)
-    pain = pain_again(messages)
+    # Con el dolor repetido la respuesta es fija: el modelo seguía proponiendo
+    # ejercicios, a veces con nombres que el control no reconoce.
+    if pain_again(messages):
+        return ChatMessage("assistant", STOP_TRAINING_NOTICE)
     # Eliminar una rutina se decide con botones: el modelo no interviene.
     if flow is not None and flow.intent == "delete" and flow.day:
         return _with_notice(
@@ -187,9 +189,21 @@ def reply_to_chat(
                     "assistant",
                     f"{APPLIED_PREFIX}\n{result.applied_change}",
                 )
-    # Una respuesta a una propuesta sigue con ella, no abre un flujo. Con el
-    # dolor repetido tampoco: no se propone nada más.
-    if detect_intent and confirmation is None and not pain:
+    context = None
+    if confirmation is None:
+        context = alternatives_context(
+            training_reader, messages[-1].content, joints
+        )
+    said = normalize_text(messages[-1].content)
+    # Pedir el cambio de un ejercicio no es actuar sobre una rutina, y el
+    # modelo local a veces abría un flujo en vez de contestar.
+    asks_swap = (
+        context is not None
+        and "rutina" not in said
+        and _ASKS_SWAP.search(said) is not None
+    )
+    # Una respuesta a una propuesta sigue con ella, no abre un flujo.
+    if detect_intent and confirmation is None and not asks_swap:
         opened = detect_flow(chat_model, training_reader, messages, today)
         if opened is not None:
             return _with_notice(opened, joints, messages)
@@ -201,25 +215,22 @@ def reply_to_chat(
     allowed: list[CatalogExerciseSummary] = []
     # Los ejercicios que nombra el usuario se pueden citar sin proponerlos.
     mentioned: list[CatalogExerciseSummary] = []
-    if pain:
+    if context is not None:
+        system_prompt += f" {context.prompt}"
+        mentioned = [context.exercise]
+    # Al cambiar un ejercicio, el modelo solo ve los del mismo músculo: con la
+    # lista entera proponía otros. Para montar una rutina la necesita entera.
+    swapping = (
+        context is not None
+        and flow is None
+        and "rutina" not in said
+    )
+    if joints:
         catalog = _catalog(training_reader, ())
-        system_prompt += f" {STOP_TRAINING_PROMPT}"
-    elif confirmation is None:
-        context = alternatives_context(
-            training_reader, messages[-1].content, joints
-        )
-        if context is not None:
-            system_prompt += f" {context.prompt}"
-            mentioned = [context.exercise]
-        if joints:
-            catalog = _catalog(training_reader, ())
+        if swapping:
+            allowed = list(context.options)
+        else:
             allowed = _catalog(training_reader, joints)
-            if context is not None and context.loaded_option is not None:
-                allowed.append(context.loaded_option)
-    elif joints:
-        catalog = _catalog(training_reader, ())
-        allowed = _catalog(training_reader, joints)
-    if joints and not pain:
         system_prompt += (
             f" El usuario evita estas articulaciones: {', '.join(joints)}. "
             "Únicos ejercicios admitidos para proponer o guardar:\n"
@@ -305,25 +316,18 @@ def reply_to_chat(
 
     only_saved = bool(calls) and all(c.name in READ_OR_DELETE for c in calls)
     checked = [e for e in catalog if e not in mentioned]
-    if (
-        (joints or pain)
-        and not only_saved
-        and unsafe_proposal(content, allowed, checked)
-    ):
+    if joints and not only_saved and unsafe_proposal(content, allowed, checked):
         content = chat_model.chat(
             [
                 *conversation,
                 ChatMessage("assistant", content),
-                ChatMessage("user", STOP_CORRECTION if pain else CORRECTION),
+                ChatMessage("user", CORRECTION),
             ]
         ).content
         # Último recurso si el modelo insiste en proponer lo que no puede.
         if not content.strip() or unsafe_proposal(content, allowed, checked):
-            content = (
-                STOP_TRAINING_NOTICE
-                if pain
-                else f"{FALLBACK}\n{allowed_list(allowed)}"
-            )
+            fallback = SWAP_FALLBACK if swapping else FALLBACK
+            content = f"{fallback}\n{allowed_list(allowed)}"
 
     # El modelo puede copiar el aviso de una respuesta anterior del historial.
     avoided = any(result.avoids_joints for result in results)

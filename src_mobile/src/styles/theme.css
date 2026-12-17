@@ -377,59 +377,6 @@ input[type="checkbox"] {
   font-size: var(--title);
 }
 
-.row-menu {
-  position: relative;
-}
-
-.row-menu__toggle {
-  width: var(--tap);
-  height: var(--tap);
-  border: 0;
-  background: none;
-  font-size: var(--title);
-}
-
-.row-menu__items {
-  position: absolute;
-  right: 0;
-  top: 100%;
-  z-index: 2;
-  display: grid;
-  min-width: 10rem;
-  border-radius: var(--radius);
-  background: var(--surface);
-}
-
-.row-menu__item {
-  min-height: var(--tap);
-  padding: 0 var(--s3);
-  border: 0;
-  background: none;
-  text-align: left;
-}
-
-.row-menu__item--danger {
-  color: var(--danger);
-}
-
-.exercise-form {
-  flex: 1;
-  display: grid;
-  gap: var(--s2);
-  min-width: 0;
-}
-
-.exercise-form__row {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(5rem, 1fr));
-  gap: var(--s2);
-}
-
-.exercise-form__field {
-  display: grid;
-  gap: var(--s1);
-}
-
 /* Conversación */
 
 .conversation-screen {
@@ -620,10 +567,6 @@ select.settings-form__input,
   white-space: nowrap;
 }
 
-.exercise-form__field input {
-  padding-inline: var(--s2);
-}
-
 /* Borrar queda lejos de la acción principal. */
 .screen > .button--danger {
   margin-bottom: var(--s5);
@@ -682,14 +625,22 @@ select.settings-form__input,
   text-align: center;
 }
 
-.routine-table .row-menu__toggle {
+.routine-table__trash {
+  display: grid;
+  place-items: center;
   width: 100%;
-  color: var(--text-2);
+  min-height: var(--tap);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--danger);
+  cursor: pointer;
 }
 
 .routine-table__add {
-  display: grid;
-  gap: var(--s2);
+  background: var(--surface);
+  color: var(--accent);
+  font-size: var(--title);
 }
 
 .stack--actions {

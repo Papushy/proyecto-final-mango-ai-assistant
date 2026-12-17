@@ -115,7 +115,7 @@ npm run tauri android dev
 
 La primera compilación para Android puede requerir `npm run tauri android init` y el entorno de [Requisitos de Tauri 2 para Android](https://v2.tauri.app/start/prerequisites/#configure-for-mobile-targets). Opcionalmente, `npm run tauri dev` abre la app en escritorio.
 
-La app abre en la rutina de hoy como una tabla (ejercicio, series, repeticiones y kg) que se edita a mano; cada fila se guarda al salir de ella. El selector de día permite ver las demás.
+La app abre en la rutina de hoy como una tabla (ejercicio, series, repeticiones y kg) que se edita a mano; cada fila se guarda al salir de ella. El botón + añade una fila vacía, la papelera elimina un ejercicio y «Duplicar en otro día» copia la rutina. El selector de día permite ver las demás.
 
 En la app, el bloque **Servidor** guarda la URL base del backend en el dispositivo (`http://127.0.0.1:8000` por defecto, la misma que `uvicorn` en local). El chat llama a `POST /chat`; las pantallas de rutinas llaman al REST bajo `/routines`.
 

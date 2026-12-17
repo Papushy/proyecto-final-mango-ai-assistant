@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { formatApiError } from "../api/apiError";
 import type { Routine } from "../api/routinesClient";
 import { listRoutines } from "../api/routinesClient";
+import { DuplicateRoutine } from "../components/routines/DuplicateRoutine";
 import { RoutineEditor } from "../components/routines/RoutineEditor";
 import { RoutineTable } from "../components/routines/RoutineTable";
 import {
@@ -35,11 +36,6 @@ export function RoutinesPage({
     [routines],
   );
 
-  const freeWeekdays = useMemo(
-    () => WEEKDAYS.filter((day) => !busyWeekdays.has(day)),
-    [busyWeekdays],
-  );
-
   const loadRoutines = useCallback(async () => {
     setLoading(true);
     setError(null);
@@ -64,8 +60,9 @@ export function RoutinesPage({
     void loadRoutines();
   }, [loadRoutines, serverConfigVersion, routinesVersion]);
 
-  async function handleMutationDone() {
+  async function showDay(weekday: string) {
     await loadRoutines();
+    setDay(weekday);
     setView({ kind: "list" });
   }
 
@@ -74,18 +71,15 @@ export function RoutinesPage({
       ? (routines.find((routine) => routine.weekday === view.weekday) ?? null)
       : null;
 
-  if (view.kind !== "list") {
+  if (editingRoutine) {
     return (
       <section className="screen" aria-label="Rutinas">
         <RoutineEditor
-          mode={view.kind === "create" ? "create" : "edit"}
           routine={editingRoutine}
-          initialCreateWeekday={view.kind === "create" ? view.weekday : ""}
-          freeWeekdays={freeWeekdays}
           busyWeekdays={busyWeekdays}
-          onSaved={handleMutationDone}
+          onSaved={showDay}
           onCancel={() => setView({ kind: "list" })}
-          onDeleted={handleMutationDone}
+          onDeleted={() => showDay(day)}
         />
       </section>
     );
@@ -124,56 +118,58 @@ export function RoutinesPage({
         </p>
       ) : null}
 
-      {dayRoutine ? (
-        <RoutineTable
-          key={dayRoutine.weekday}
-          routine={dayRoutine}
-          onChanged={(updated) =>
-            setRoutines((current) =>
-              current.map((routine) =>
-                routine.weekday === updated.weekday ? updated : routine,
-              ),
-            )
-          }
-        />
-      ) : !loading && !error ? (
+      {!loading && !error && !dayRoutine ? (
         <p>
           {isToday ? "Hoy" : `El ${weekdayLabel(day).toLowerCase()}`} no hay
-          rutina. Créala aquí o pídesela al asistente.
+          rutina. Pulsa + para empezarla.
         </p>
       ) : null}
 
+      {dayRoutine || (!loading && !error) ? (
+        <RoutineTable
+          key={day}
+          routine={dayRoutine ?? { weekday: day, name: "", exercises: [] }}
+          exists={dayRoutine !== null}
+          onChanged={(updated) =>
+            setRoutines((current) => [
+              ...current.filter(
+                (routine) => routine.weekday !== updated.weekday,
+              ),
+              updated,
+            ])
+          }
+        />
+      ) : null}
+
       <div className="stack stack--actions">
-        {dayRoutine ? (
+        {dayRoutine && dayRoutine.exercises.length > 0 ? (
+            <DuplicateRoutine
+              key={day}
+              weekday={day}
+              busyWeekdays={busyWeekdays}
+              onDuplicated={showDay}
+            />
+          ) : null}
+          {dayRoutine ? (
+            <button
+              type="button"
+              className="button button--text"
+              onClick={() =>
+                setView({ kind: "edit", weekday: dayRoutine.weekday })
+              }
+            >
+              Cambiar nombre, día o eliminar
+            </button>
+          ) : null}
           <button
             type="button"
             className="button button--text"
-            onClick={() => setView({ kind: "edit", weekday: dayRoutine.weekday })}
+            onClick={() => void loadRoutines()}
+            disabled={loading}
           >
-            Cambiar nombre, día o eliminar
+            Recargar rutinas
           </button>
-        ) : null}
-        <button
-          type="button"
-          className="button button--text"
-          onClick={() => void loadRoutines()}
-          disabled={loading}
-        >
-          Recargar rutinas
-        </button>
       </div>
-
-      {!error && !loading && !dayRoutine ? (
-        <div className="dock">
-          <button
-            type="button"
-            className="button button--primary"
-            onClick={() => setView({ kind: "create", weekday: day })}
-          >
-            Crear rutina
-          </button>
-        </div>
-      ) : null}
     </section>
   );
 }

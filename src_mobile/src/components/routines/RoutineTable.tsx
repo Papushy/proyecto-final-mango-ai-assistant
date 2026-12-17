@@ -6,6 +6,7 @@ import {
   editExercise,
   getRoutine,
   saveExercise,
+  saveRoutine,
 } from "../../api/routinesClient";
 import { fromDraft, toDraft, type ExerciseDraft } from "../../lib/exerciseDraft";
 import {
@@ -22,41 +23,64 @@ const CELLS = [
 
 type RoutineTableProps = {
   routine: Routine;
+  /** Falso en un día sin rutina: la primera fila que se guarda la crea. */
+  exists: boolean;
   onChanged: (routine: Routine) => void;
 };
 
 /** La hoja del cuaderno: cada fila se guarda al salir de ella. */
-export function RoutineTable({ routine, onChanged }: RoutineTableProps) {
-  const [newName, setNewName] = useState("");
+export function RoutineTable({ routine, exists, onChanged }: RoutineTableProps) {
+  // Filas añadidas con «+» que todavía no están guardadas.
+  const [drafts, setDrafts] = useState<number[]>([]);
   const [status, setStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [removing, setRemoving] = useState<number | null>(null);
   // Los cambios van en fila para que las posiciones no se crucen.
-  const queue = useRef<Promise<void>>(Promise.resolve());
-  const full = routine.exercises.length >= MAX_ROUTINE_EXERCISES;
+  const queue = useRef<Promise<unknown>>(Promise.resolve());
+  const created = useRef(exists);
+  const nextDraft = useRef(0);
+  const full =
+    routine.exercises.length + drafts.length >= MAX_ROUTINE_EXERCISES;
 
-  function run(task: () => Promise<Routine>) {
-    queue.current = queue.current.then(async () => {
+  function run(task: () => Promise<Routine>): Promise<boolean> {
+    const result = queue.current.then(async () => {
       setError(null);
       setStatus("Guardando…");
       try {
         onChanged(await task());
         setStatus("Guardado.");
+        return true;
       } catch (err) {
         setStatus(null);
         setError(formatApiError(err));
+        return false;
       }
     });
+    queue.current = result;
+    return result;
   }
 
-  function add() {
-    const result = fromDraft({ ...toDraft(), name: newName });
-    if ("error" in result) {
-      setError(result.error);
-      return;
+  function removeDraft(id: number) {
+    setDrafts((current) => current.filter((draft) => draft !== id));
+  }
+
+  async function saveDraft(id: number, exercise: RoutineExercise) {
+    const saved = await run(async () => {
+      if (created.current) {
+        return saveExercise(routine.weekday, exercise);
+      }
+      const fresh = await saveRoutine(routine.weekday, {
+        // Sin día en el nombre: la rutina se puede mover o duplicar.
+        name: "Mi rutina",
+        exercises: [exercise],
+      });
+      created.current = true;
+      return fresh;
+    });
+    if (saved) {
+      removeDraft(id);
     }
-    setNewName("");
-    run(() => saveExercise(routine.weekday, result.exercise));
+    return saved;
   }
 
   return (
@@ -88,34 +112,35 @@ export function RoutineTable({ routine, onChanged }: RoutineTableProps) {
               onRemove={() => setRemoving(index + 1)}
             />
           ))}
+          {drafts.map((id) => (
+            <Row
+              key={`draft-${id}`}
+              onSave={(next) => saveDraft(id, next)}
+              onInvalid={setError}
+              onRemove={() => {
+                setError(null);
+                removeDraft(id);
+              }}
+            />
+          ))}
         </tbody>
       </table>
-
-      {routine.exercises.length === 0 ? (
-        <p className="support">Sin ejercicios. Escribe el primero debajo.</p>
-      ) : null}
 
       {full ? (
         <p className="form-message">{MAX_ROUTINE_EXERCISES_MESSAGE}</p>
       ) : (
-        <form
-          className="routine-table__add"
-          onSubmit={(event) => {
-            event.preventDefault();
-            add();
+        <button
+          type="button"
+          className="button routine-table__add"
+          aria-label="Añadir ejercicio"
+          onClick={() => {
+            nextDraft.current += 1;
+            const id = nextDraft.current;
+            setDrafts((current) => [...current, id]);
           }}
         >
-          <input
-            className="settings-form__input"
-            aria-label="Nuevo ejercicio"
-            placeholder="Nuevo ejercicio"
-            value={newName}
-            onChange={(event) => setNewName(event.target.value)}
-          />
-          <button type="submit" className="button button--primary">
-            Añadir ejercicio
-          </button>
-        </form>
+          +
+        </button>
       )}
 
       {error ? (
@@ -150,24 +175,42 @@ export function RoutineTable({ routine, onChanged }: RoutineTableProps) {
 }
 
 type RowProps = {
-  exercise: RoutineExercise;
-  onSave: (exercise: RoutineExercise) => void;
+  /** Sin ejercicio, es una fila nueva y vacía. */
+  exercise?: RoutineExercise;
+  onSave: (exercise: RoutineExercise) => Promise<boolean>;
   onInvalid: (message: string) => void;
   onRemove: () => void;
 };
 
 function Row({ exercise, onSave, onInvalid, onRemove }: RowProps) {
   const [draft, setDraft] = useState<ExerciseDraft>(() => toDraft(exercise));
+  // Una fila nueva no se guarda dos veces mientras va al servidor.
+  const sending = useRef(false);
+  const name = exercise?.name ?? "el ejercicio nuevo";
 
   function commit() {
+    const untouched =
+      JSON.stringify(draft) === JSON.stringify(toDraft(exercise));
+    if (untouched || sending.current) {
+      return;
+    }
     const result = fromDraft(draft);
     if ("error" in result) {
       onInvalid(result.error);
       return;
     }
-    if (JSON.stringify(toDraft(result.exercise)) !== JSON.stringify(toDraft(exercise))) {
-      onSave(result.exercise);
+    if (
+      JSON.stringify(toDraft(result.exercise)) ===
+      JSON.stringify(toDraft(exercise))
+    ) {
+      return;
     }
+    sending.current = !exercise;
+    void onSave(result.exercise).then((saved) => {
+      if (!saved) {
+        sending.current = false;
+      }
+    });
   }
 
   function input(key: keyof ExerciseDraft, label: string, mode: "text" | "numeric" | "decimal") {
@@ -175,6 +218,8 @@ function Row({ exercise, onSave, onInvalid, onRemove }: RowProps) {
     const Field = key === "name" ? "textarea" : "input";
     return (
       <Field
+        // Al pulsar «+» se escribe directamente en la fila nueva.
+        autoFocus={!exercise && key === "name"}
         rows={key === "name" ? 1 : undefined}
         aria-label={label}
         inputMode={mode}
@@ -202,19 +247,37 @@ function Row({ exercise, onSave, onInvalid, onRemove }: RowProps) {
       <td>{input("name", "Ejercicio", "text")}</td>
       {CELLS.map((cell) => (
         <td key={cell.key}>
-          {input(cell.key, `${cell.label} de ${exercise.name}`, cell.mode)}
+          {input(cell.key, `${cell.label} de ${name}`, cell.mode)}
         </td>
       ))}
       <td>
         <button
           type="button"
-          className="row-menu__toggle"
-          aria-label={`Quitar ${exercise.name}`}
+          className="routine-table__trash"
+          aria-label={`Eliminar ${name}`}
           onClick={onRemove}
         >
-          ×
+          <TrashIcon />
         </button>
       </td>
     </tr>
+  );
+}
+
+function TrashIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width="20"
+      height="20"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5" />
+    </svg>
   );
 }

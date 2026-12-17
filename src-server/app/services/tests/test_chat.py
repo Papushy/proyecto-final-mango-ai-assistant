@@ -264,7 +264,7 @@ def test_pending_change_appends_proposal(reader, writer):
         ModelReply("", (save_call(),)), ModelReply("Te la preparo.")
     )
 
-    reply = ask(model, reader, writer, "rutina para el lunes")
+    reply = ask(model, reader, writer, "rutina para el lunes con series y peso")
 
     assert reply.content.startswith("Te la preparo.\n\n")
     assert PROPOSAL_PREFIX in reply.content
@@ -828,3 +828,13 @@ def test_pending_change_is_not_applied_if_the_day_got_taken(reader, writer):
 
     assert reply.content == ASK_AGAIN
     assert [routine.name for routine in reader.get_routines()] == ["Otra"]
+
+
+def test_unrequested_loads_are_left_empty(reader, writer):
+    model = FakeChatModel(
+        ModelReply("", (save_call(),)), ModelReply("Te la preparo.")
+    )
+
+    reply = ask(model, reader, writer, "rutina para el lunes")
+
+    assert "sin series ni repeticiones, sin peso" in reply.content

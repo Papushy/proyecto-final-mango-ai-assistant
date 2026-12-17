@@ -10,8 +10,8 @@ __all__ = ["WEEKDAYS", "ExerciseData", "RecommendationResult", "RoutineData"]
 @dataclass(frozen=True)
 class ExerciseData:
     name: str
-    sets: int
-    reps: int
+    sets: int | None
+    reps: int | None
     weight_kg: float | None
 
 

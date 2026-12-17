@@ -19,6 +19,7 @@ from app.domain.joint_safety import (
     allowed_list,
     joints_to_avoid,
 )
+from app.domain.load_policy import LOAD_FIELDS
 from app.domain.model.training_reader import TrainingReader
 from app.domain.routine_rules import MAX_NAME_LENGTH, MAX_ROUTINE_EXERCISES
 from app.domain.weight_guide import suggested_weight
@@ -30,6 +31,7 @@ from app.services.data_model.recommendation import (
     RecommendationCriteria,
 )
 from app.services.model.chat_model import ChatModel
+from app.services.routine_changes import allowed_fields
 
 PROPOSE_ROUTINE = "propose_routine"
 NOT_SAVED_PREFIX = "Rutina recomendada (todavía no está guardada):"
@@ -116,10 +118,14 @@ def recommend_routine(
         max(len(groups), MIN_EXERCISES), len(fresh), MAX_ROUTINE_EXERCISES
     )
     chosen = _ask_model(chat_model, criteria, fresh, target)
-    exercises = _with_weights(
-        _complete(chosen, criteria.objective, groups, fresh, target),
-        fresh,
-        criteria.level,
+    exercises = _with_loads(
+        _with_weights(
+            _complete(chosen, criteria.objective, groups, fresh, target),
+            fresh,
+            # El ajuste de la app manda sobre el nivel del formulario.
+            "principiante" if criteria.beginner else criteria.level,
+        ),
+        _loads(criteria, messages),
     )
     routine = RoutineDetail(criteria.day, _name(criteria, groups), exercises)
 
@@ -135,6 +141,21 @@ def recommend_routine(
     if criteria.previous and {e.name for e in exercises} == set(criteria.previous):
         content += f"\n\n{NO_ALTERNATIVE}"
     return Recommendation(_with_notice(content, injured), routine)
+
+
+def _loads(
+    criteria: RecommendationCriteria, messages: Sequence[ChatMessage]
+) -> frozenset[str]:
+    if criteria.include_loads:
+        return frozenset(LOAD_FIELDS)
+    return allowed_fields(messages, criteria.beginner)
+
+
+def _with_loads(
+    exercises: Sequence[RoutineExercise], allowed: frozenset[str]
+) -> tuple[RoutineExercise, ...]:
+    empty = {field: None for field in LOAD_FIELDS if field not in allowed}
+    return tuple(replace(exercise, **empty) for exercise in exercises)
 
 
 def _candidates(

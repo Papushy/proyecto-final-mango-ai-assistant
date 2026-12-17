@@ -716,7 +716,7 @@ def test_routine_saved_only_after_confirmation(database_path):
     final = ollama.Message(role="assistant", content="Aquí tienes la rutina.")
     client, _ = scripted_chat(database_path, save, final, save, final)
 
-    first = post(client, [user("hazme una rutina para el jueves")])
+    first = post(client, [user("hazme una rutina para el jueves con series, reps y peso")])
 
     assert first.status_code == 200
     content = proposed_text(first)
@@ -727,7 +727,7 @@ def test_routine_saved_only_after_confirmation(database_path):
     second = post(
         client,
         [
-            user("hazme una rutina para el jueves"),
+            user("hazme una rutina para el jueves con series, reps y peso"),
             assistant(content),
             user("sí"),
         ],
@@ -891,7 +891,7 @@ def test_permanent_adaptation_saved_after_confirmation(database_path):
         [
             user("hoy estoy cansado, adapta el entrenamiento de hoy"),
             assistant(adapt_text),
-            user("deja ese cambio fijo en la rutina semanal"),
+            user("deja fijo ese cambio de series, reps y peso"),
         ],
     )
     proposal = proposed_text(permanent)
@@ -903,7 +903,7 @@ def test_permanent_adaptation_saved_after_confirmation(database_path):
         [
             user("hoy estoy cansado, adapta el entrenamiento de hoy"),
             assistant(adapt_text),
-            user("deja ese cambio fijo en la rutina semanal"),
+            user("deja fijo ese cambio de series, reps y peso"),
             assistant(proposal),
             user("sí"),
         ],

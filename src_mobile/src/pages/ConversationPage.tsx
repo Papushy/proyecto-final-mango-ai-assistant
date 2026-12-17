@@ -39,6 +39,11 @@ import {
   type RecommendationForm,
 } from "../lib/recommendation";
 import {
+  contradictsBeginner,
+  isBeginner,
+  setBeginner,
+} from "../lib/beginnerSetting";
+import {
   TELEMETRY_CONSENT_HINT,
   TELEMETRY_CONSENT_LABEL,
 } from "../lib/legalCopy";
@@ -72,6 +77,9 @@ export function ConversationPage({
   const [error, setError] = useState<string | null>(null);
   const [conversationLimitHit, setConversationLimitHit] = useState(false);
   const [flow, setFlow] = useState<ChatFlow | null>(null);
+  // Formulario a la espera de que se responda sobre el ajuste de principiante.
+  const [levelQuestion, setLevelQuestion] =
+    useState<RecommendationForm | null>(null);
   // Rutina recomendada a la espera de Sí, No u otra. Solo en memoria.
   const [proposal, setProposal] = useState<Proposal | null>(null);
   const [replacing, setReplacing] = useState(false);
@@ -242,6 +250,7 @@ export function ConversationPage({
         fetch,
         undefined,
         telemetry,
+        await isBeginner(),
       );
       // Sin rutina sigue el formulario, con el motivo como texto.
       setMessages([...history, { role: "assistant", content: reply.content }]);
@@ -255,6 +264,36 @@ export function ConversationPage({
     } finally {
       setSendBusy(false);
     }
+  }
+
+  async function handleSubmitForm(form: RecommendationForm) {
+    try {
+      if (contradictsBeginner(await isBeginner(), form.level)) {
+        setLevelQuestion(form);
+        return;
+      }
+    } catch {
+      setError("No se pudo leer tu nivel.");
+      return;
+    }
+    await handleRecommend(form);
+  }
+
+  async function answerLevelQuestion(disable: boolean) {
+    const form = levelQuestion;
+    setLevelQuestion(null);
+    if (!form) {
+      return;
+    }
+    if (disable) {
+      try {
+        await setBeginner(false);
+      } catch {
+        setError("No se pudo guardar tu nivel.");
+        return;
+      }
+    }
+    await handleRecommend(form);
   }
 
   async function handleSaveProposal(replace: boolean) {
@@ -299,6 +338,7 @@ export function ConversationPage({
         undefined,
         { intent: flow.intent, day: day || flow.day },
         telemetry,
+        await isBeginner(),
       );
       setMessages([...history, { role: reply.role, content: reply.content }]);
       setFlow(reply.flow ?? null);
@@ -380,6 +420,7 @@ export function ConversationPage({
         undefined,
         flow ? { intent: flow.intent, day: flow.day } : undefined,
         telemetry,
+        await isBeginner(),
       );
       setMessages((current) => [
         ...current,
@@ -518,7 +559,7 @@ export function ConversationPage({
           intro={messages[messages.length - 1]?.content ?? ""}
           day={flow.day}
           busy={sendBusy || !consentActive}
-          onSubmit={(form) => void handleRecommend(form)}
+          onSubmit={(form) => void handleSubmitForm(form)}
           onExit={handleExitFlow}
         />
       ) : proposal ? (
@@ -544,6 +585,19 @@ export function ConversationPage({
           onContinue={(day) => void handleContinueFlow(day)}
           onDecide={(accept) => void handleDecision(accept)}
           onExit={handleExitFlow}
+        />
+      ) : null}
+
+      {levelQuestion ? (
+        <DeleteRoutinePopup
+          question="Tienes puesto que eres principiante. ¿Quieres desactivarlo?"
+          confirmLabel="Sí"
+          cancelLabel="No"
+          destructive={false}
+          busy={false}
+          error={null}
+          onConfirm={() => void answerLevelQuestion(true)}
+          onCancel={() => void answerLevelQuestion(false)}
         />
       ) : null}
 

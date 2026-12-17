@@ -71,7 +71,9 @@ def chat(
         ChatFlow(body.flow.intent, "text", body.flow.day) if body.flow else None
     )
     with _model_errors():
-        reply = service.reply(messages, open_flow, body.telemetry_consent)
+        reply = service.reply(
+            messages, open_flow, body.telemetry_consent, body.beginner
+        )
     return ChatResponse(
         message=MessageOut(role=reply.role, content=reply.content),
         flow=_flow_out(reply.flow),
@@ -97,6 +99,8 @@ def recommendation(
         injured_muscles=tuple(body.injured_muscles),
         injured_joints=tuple(body.injured_joints),
         previous=tuple(body.previous),
+        beginner=body.beginner,
+        include_loads=body.include_loads,
     )
     with _model_errors():
         result = service.recommend(

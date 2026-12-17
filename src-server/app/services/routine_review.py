@@ -20,6 +20,7 @@ from app.domain.wording import (
     MUSCLE_LABELS,
     day_label,
     describe_exercise,
+    describe_load,
     normalize_text,
 )
 from app.services.data_model.chat_flow import ChatFlow, RoutineChange
@@ -54,7 +55,8 @@ ADAPT_PROMPT = (
     "entrenar hoy con su rutina guardada. Haz una llamada por cada ejercicio "
     "que cambie, todas en la misma respuesta. Sin un ejercicio es "
     "delete_exercise; si pide una versión más suave, edit_exercise con menos "
-    "series o repeticiones. Usa los nombres de la rutina. No preguntes ni "
+    "series o repeticiones. Da series, repeticiones o peso solo si el "
+    "usuario los pide o ajusta esos datos. Usa los nombres de la rutina. No preguntes ni "
     "pidas confirmación. Si no ha dicho qué ajustar, responde solo: no"
 )
 # Lo que se le añade al chat cuando no hubo ningún ajuste que preparar.
@@ -76,7 +78,8 @@ EXTRACT_PROMPT = (
     "respuesta: si pide dos cambios, haz dos llamadas. Sustituir un ejercicio "
     "por otro es una sola llamada a edit_exercise. Añadir un ejercicio es "
     "save_exercise y no quita ni cambia ningún otro. Usa los nombres de la "
-    "rutina. No preguntes ni pidas confirmación. Si no ha dicho qué cambiar, "
+    "rutina. No inventes series, repeticiones ni peso: omite los que el "
+    "usuario no diga. No preguntes ni pidas confirmación. Si no ha dicho qué cambiar, "
     "responde solo: no"
 )
 TOOL_DESCRIPTIONS = {
@@ -239,8 +242,8 @@ def _adjusted(
             continue
         exercise = RoutineExercise(
             arguments["name"].strip(),
-            arguments["sets"],
-            arguments["reps"],
+            arguments.get("sets"),
+            arguments.get("reps"),
             arguments.get("weight_kg"),
         )
         if change.tool == SAVE_EXERCISE:
@@ -368,11 +371,8 @@ def _question(
 
 def _describe(arguments) -> str:
     weight = arguments.get("weight_kg")
-    text = "sin peso" if weight is None else f"{weight:g} kg"
-    return (
-        f"{arguments['name'].strip()}: {arguments['sets']} series x "
-        f"{arguments['reps']} repeticiones, {text}"
-    )
+    load = describe_load(arguments.get("sets"), arguments.get("reps"), weight)
+    return f"{arguments['name'].strip()}: {load}"
 
 
 def _muscles(reader: TrainingReader, routine: RoutineDetail) -> str:
@@ -412,9 +412,9 @@ def _changes_nothing(
     current = routine.exercises[arguments["position"] - 1]
     return (
         arguments["name"].strip(),
-        arguments["sets"],
-        arguments["reps"],
-        arguments["weight_kg"],
+        arguments.get("sets"),
+        arguments.get("reps"),
+        arguments.get("weight_kg"),
     ) == (current.name, current.sets, current.reps, current.weight_kg)
 
 

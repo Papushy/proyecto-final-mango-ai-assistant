@@ -26,8 +26,8 @@ def _validate_weekday(value: str) -> str:
 
 class RoutineExerciseIn(BaseModel):
     name: str = Field(min_length=1, max_length=MAX_NAME_LENGTH)
-    sets: int = Field(gt=0)
-    reps: int = Field(gt=0)
+    sets: int | None = Field(default=None, gt=0)
+    reps: int | None = Field(default=None, gt=0)
     weight_kg: float | None = Field(default=None, ge=0)
 
     @field_validator("weight_kg")
@@ -40,8 +40,8 @@ class RoutineExerciseIn(BaseModel):
 
 class RoutineExerciseOut(BaseModel):
     name: str
-    sets: int
-    reps: int
+    sets: int | None
+    reps: int | None
     weight_kg: float | None
 
 

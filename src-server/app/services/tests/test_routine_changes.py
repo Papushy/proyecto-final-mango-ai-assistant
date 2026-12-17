@@ -744,7 +744,6 @@ def test_description_is_deterministic():
         (DELETE_ROUTINE, {}),
         (DELETE_ROUTINE, {"routine": ""}),
         (DELETE_ROUTINE, {"routine": SECRET_VALUE * 10}),
-        (SAVE_EXERCISE, {"routine": "lunes", "name": "x", "sets": 1}),
         (SAVE_EXERCISE, {"routine": "lunes", "name": "x", "sets": 1, "reps": SECRET_VALUE}),
         (EDIT_EXERCISE, {"routine": "lunes", "name": "x", "sets": 1, "reps": 1}),
         (EDIT_EXERCISE, {"routine": "lunes", "exercise": 3, "name": "x", "sets": 1, "reps": 1}),

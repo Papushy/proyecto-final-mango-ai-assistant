@@ -8,6 +8,7 @@ export type RecommendationForm = {
   muscle_groups: string[];
   injured_muscles: string[];
   injured_joints: string[];
+  include_loads: boolean;
 };
 
 export type Option = { value: string; label: string };
@@ -74,6 +75,7 @@ export function emptyForm(day = ""): RecommendationForm {
     muscle_groups: [],
     injured_muscles: [],
     injured_joints: [],
+    include_loads: false,
   };
 }
 

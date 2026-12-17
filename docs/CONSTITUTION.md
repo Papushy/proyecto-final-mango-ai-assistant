@@ -25,9 +25,10 @@ Queda fuera:
 ## Principios
 
 - Los datos de entrenamiento y las conversaciones no salen del ordenador del usuario. La única llamada a un servicio externo es el envío de métricas de uso del agente a PostHog (región de la UE), desactivado hasta que el usuario lo consiente en la app: de cada petición al asistente, el resultado (completada, fallida o cancelada), la acción, el código de error y la duración, sin texto de la conversación, rutinas ni identificadores del usuario.
-- La base de datos guarda las rutinas (día, ejercicio, series, repeticiones y peso) y un catálogo propio de ejercicios para recomendar. El catálogo describe ejercicios y no incluye datos del usuario. No guarda lesiones, dolor, estado de ánimo ni ningún comentario de la conversación.
+- La base de datos guarda las rutinas (día, ejercicio y, si están anotados, series, repeticiones y peso) y un catálogo propio de ejercicios para recomendar. El catálogo describe ejercicios y no incluye datos del usuario. No guarda lesiones, dolor, estado de ánimo ni ningún comentario de la conversación.
 - El agente no recuerda entre conversaciones lo que el usuario cuenta de su cuerpo o su estado; solo consulta las rutinas guardadas.
 - Toda función que el agente puede ejecutar sobre las rutinas lleva tests.
+- El agente no propone series, repeticiones ni peso salvo que el usuario los pida o haya marcado en la app que es principiante, y todo peso que propone es orientativo.
 - El agente no da consejos médicos: sus consejos son orientativos y no sustituyen a un profesional.
 - La documentación y los comentarios del código no citan issues ni pull requests.
 

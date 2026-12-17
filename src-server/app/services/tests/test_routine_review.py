@@ -70,7 +70,7 @@ def delete(name):
     return ToolCall("delete_exercise", {"routine": "lunes", "exercise": name})
 
 
-def modify(reader, writer, *calls, text="cambia mi rutina", model=None):
+def modify(reader, writer, *calls, text="cambia las series, reps y peso", model=None):
     model = model or FakeChatModel(ModelReply("", calls))
     return reply_to_chat(
         model,
@@ -103,7 +103,8 @@ def test_first_change_is_asked_alone_and_nothing_is_saved(reader, writer):
     assert reply.content == (
         "Vas a cambiar en la rutina del lunes de bíceps, pecho y espalda: "
         "Curl con barra: 3 series x 10 repeticiones, sin peso por "
-        f"Curl martillo: 3 series x 10 repeticiones, sin peso. {QUESTION}"
+        "Curl martillo: sin series ni repeticiones, sin peso. "
+        f"{QUESTION}"
     )
     assert reply.flow.step == "review"
     assert len(reply.flow.changes) == 2

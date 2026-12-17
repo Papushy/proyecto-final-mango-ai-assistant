@@ -103,12 +103,21 @@ def _build_write_tools() -> tuple[ToolDefinition, ...]:
         "description": "Día de la semana, u hoy.",
     }
     name = {"type": "string", "maxLength": 100}
-    sets = {"type": "integer", "minimum": 1, "description": "Series."}
-    reps = {"type": "integer", "minimum": 1, "description": "Repeticiones."}
+    only_if_asked = " Omítelo si el usuario no lo pidió ni lo dijo."
+    sets = {
+        "type": "integer",
+        "minimum": 1,
+        "description": "Series." + only_if_asked,
+    }
+    reps = {
+        "type": "integer",
+        "minimum": 1,
+        "description": "Repeticiones." + only_if_asked,
+    }
     weight = {
         "type": ["number", "null"],
         "minimum": 0,
-        "description": "Peso en kg, o null si no lleva peso.",
+        "description": "Peso en kg, o null si no lleva peso." + only_if_asked,
     }
     exercise_values = {
         "name": {**name, "description": "Nombre del ejercicio."},
@@ -149,7 +158,7 @@ def _build_write_tools() -> tuple[ToolDefinition, ...]:
                         "items": {
                             "type": "object",
                             "properties": exercise_values,
-                            "required": ["name", "sets", "reps"],
+                            "required": ["name"],
                         },
                     },
                     "replace": {
@@ -192,13 +201,13 @@ def _build_write_tools() -> tuple[ToolDefinition, ...]:
             {
                 "type": "object",
                 "properties": {"routine": routine_reference, **exercise_values},
-                "required": ["routine", "name", "sets", "reps"],
+                "required": ["routine", "name"],
             },
         ),
         ToolDefinition(
             EDIT_EXERCISE,
-            "Cambia un ejercicio de una rutina guardada; da los valores "
-            "nuevos completos." + confirmation_note,
+            "Cambia un ejercicio de una rutina guardada; da solo los valores "
+            "que cambian." + confirmation_note,
             {
                 "type": "object",
                 "properties": {
@@ -207,7 +216,7 @@ def _build_write_tools() -> tuple[ToolDefinition, ...]:
                     "position": exercise_position,
                     **exercise_values,
                 },
-                "required": ["routine", "exercise", "name", "sets", "reps"],
+                "required": ["routine", "exercise", "name"],
             },
         ),
         ToolDefinition(
@@ -233,6 +242,7 @@ def call_tool(
     today: date,
     confirmation: str | None,
     avoided_joints: Sequence[str] = (),
+    suggest_weight: bool = False,
 ) -> ToolResult:
     # Los errores no repiten los valores recibidos: pueden revelar datos de salud.
     if call.name in WRITE_TOOLS:
@@ -245,7 +255,9 @@ def call_tool(
         return _error_result("Los argumentos deben ser un objeto")
     if call.name == GET_ROUTINE_FOR_DAY:
         return _call_routine_for_day(reader, call.arguments, today)
-    return _call_catalog_exercises(reader, call.arguments, avoided_joints)
+    return _call_catalog_exercises(
+        reader, call.arguments, avoided_joints, suggest_weight
+    )
 
 
 def _call_routine_for_day(
@@ -282,6 +294,7 @@ def _call_catalog_exercises(
     reader: TrainingReader,
     arguments: Mapping[str, Any],
     avoided_joints: Sequence[str],
+    suggest_weight: bool,
 ) -> ToolResult:
     filters: dict[str, str | None] = {}
     for filter_name in ("muscle_group", "equipment", "level"):
@@ -320,14 +333,24 @@ def _call_catalog_exercises(
                     "material": exercise.equipment,
                     "nivel": exercise.level,
                     "articulaciones": list(exercise.joints),
-                    "peso_kg_orientativo": {
-                        nivel: suggested_weight(
-                            exercise.primary_muscle_group,
-                            exercise.equipment,
-                            nivel,
-                        )
-                        for nivel in ("principiante", "intermedio", "avanzado")
-                    },
+                    **(
+                        {
+                            "peso_kg_orientativo": {
+                                nivel: suggested_weight(
+                                    exercise.primary_muscle_group,
+                                    exercise.equipment,
+                                    nivel,
+                                )
+                                for nivel in (
+                                    "principiante",
+                                    "intermedio",
+                                    "avanzado",
+                                )
+                            }
+                        }
+                        if suggest_weight
+                        else {}
+                    ),
                 }
                 for exercise in _mix_muscle_groups(exercises)[:MAX_CATALOG_RESULTS]
             ],

@@ -10,6 +10,7 @@ import pytest
 from app.database.sqlite import initialize
 from app.database.sqlite.initialize import (
     LATEST_VERSION,
+    SCHEMA_FILES,
     SCHEMAS_FOLDER,
     initialize_database,
 )
@@ -217,3 +218,27 @@ def test_failure_leaves_no_file(tmp_path, monkeypatch):
     with pytest.raises(sqlite3.Error):
         initialize_database(path)
     assert not path.exists()
+
+def test_allowing_empty_sets_keeps_saved_exercises(tmp_path):
+    path = tmp_path / "mango.db"
+    connection = sqlite3.connect(path)
+    for file_name in SCHEMA_FILES[:7]:
+        connection.executescript(
+            (SCHEMAS_FOLDER / file_name).read_text(encoding="utf-8")
+        )
+    connection.execute("INSERT INTO rutinas (id, dia, nombre) VALUES (1, 'lunes', 'Pecho')")
+    connection.execute(
+        "INSERT INTO ejercicios VALUES (1, 1, 'Press banca', 4, 8, 60.0, 1)"
+    )
+    connection.execute("PRAGMA user_version = 7")
+    connection.commit()
+    connection.close()
+
+    initialize_database(path)
+
+    connection = sqlite3.connect(path)
+    try:
+        rows = connection.execute("SELECT * FROM ejercicios").fetchall()
+    finally:
+        connection.close()
+    assert rows == [(1, 1, "Press banca", 4, 8, 60.0, 1)]

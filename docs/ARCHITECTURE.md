@@ -4,7 +4,7 @@ Estas rutas son la única referencia válida para ubicar archivos. Este fichero 
 
 ## Mapa de capas: servidor (`src-server/`)
 
-El servidor usa la variante completa, con cuatro capas: tiene reglas de negocio (articulaciones a evitar, guía de peso, límites de una rutina, un día con una sola rutina).
+El servidor usa la variante completa, con cuatro capas: tiene reglas de negocio (articulaciones a evitar, guía de peso, cifras que la IA puede proponer, límites de una rutina, un día con una sola rutina).
 
 | Rol | Ruta o glob | Notas |
 | --- | --- | --- |
@@ -45,9 +45,11 @@ src-server/app/
   domain/                 dominio: reglas del negocio
     joint_safety.py       articulaciones a evitar y comprobación de propuestas
     weight_guide.py       guía de peso por nivel, material y grupo muscular
+    load_policy.py        series, repeticiones y peso que la IA puede escribir
     routine_rules.py      límites de una rutina
     wording.py            cómo se comparan y se nombran rutinas y ejercicios
     data_model/           tipos de rutinas y catálogo
+    tests/
     model/                repositorios `TrainingReader` y `TrainingWriter`, y catálogo de errores
   llm/                    infraestructura del modelo
     model/                adaptador de Ollama

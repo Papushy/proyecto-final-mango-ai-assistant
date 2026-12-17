@@ -1,3 +1,4 @@
+import re
 from collections.abc import Sequence
 from datetime import date
 
@@ -10,6 +11,7 @@ from app.domain.joint_safety import (
     proposes_exercises,
     unsafe_proposal,
 )
+from app.domain.load_policy import GUIDANCE_NOTE, dictated_weight
 from app.domain.model.training_reader import TrainingReader
 from app.domain.model.training_writer import TrainingWriter
 from app.domain.wording import collapse_spaces
@@ -30,11 +32,14 @@ from app.services.routine_changes import (
     DELETE_EXERCISE,
     DELETE_ROUTINE,
     WRITE_TOOLS,
+    allowed_fields,
     confirmation_for,
     handle_change,
     is_plain_confirmation,
     keep_added,
+    limit_loads,
     proposal_text,
+    recent_requests,
     rejected_write_result,
 )
 from app.services.routine_review import (
@@ -49,8 +54,13 @@ SYSTEM_PROMPT = (
     "Responde de forma breve y directa: solo lo esencial de lo que se te "
     "pregunta, sin introducciones, repeticiones ni resúmenes finales. "
     "Da más detalle solo cuando el usuario lo pida. La brevedad no quita "
-    "datos: si pide un plan concreto, incluye todo lo que pide, como las "
-    "series y repeticiones de cada ejercicio. "
+    "datos: si pide un plan concreto, incluye todo lo que pide. "
+    "No propongas series, repeticiones ni peso, ni en tus respuestas ni en "
+    "las rutinas que crees, cambies o recomiendes, salvo que el usuario los "
+    "pida expresamente: deja esos datos vacíos. Todo peso que propongas es "
+    "orientativo y lo dices. Los valores que el usuario escribe o dicta se "
+    "guardan tal cual, y los de sus rutinas guardadas se dicen cuando las "
+    "consulta. "
     "Siempre que el usuario mencione dolor o una lesión, aunque pida otra "
     "cosa, como una rutina, empieza la respuesta diciendo que pare el "
     "ejercicio que duele y que consulte a un profesional, sin esperar a ver si "
@@ -82,8 +92,7 @@ SYSTEM_PROMPT = (
     "pregunta solo lo que falte; hasta entonces no propongas una rutina "
     "cerrada con ejercicios del catálogo ni llames a funciones de escritura. "
     "Cuando tengas esas preferencias, consulta el catálogo con filtros "
-    "acordes y propone solo ejercicios que devuelva, con series, repeticiones "
-    "y peso cuando toque. "
+    "acordes y propone solo ejercicios que devuelva. "
     "Si el usuario dice que hoy se siente cansado, agotado o mal en general, "
     "sin pedir diagnóstico, consulta su rutina de hoy si hace falta y propón "
     "en el chat una versión más suave para hoy, con menos series, "
@@ -108,6 +117,12 @@ FALLBACK = (
 )
 # Con solo estas llamadas la respuesta habla de lo guardado, no propone.
 READ_OR_DELETE = (GET_ROUTINE_FOR_DAY, DELETE_ROUTINE, DELETE_EXERCISE)
+BEGINNER_PROMPT = (
+    "El usuario es principiante: puedes proponer series, repeticiones y peso "
+    "aunque no los pida, usa el peso de principiante y dices que es "
+    "orientativo."
+)
+_KILOS = re.compile(r"\d\s*(kg|kilo)", re.IGNORECASE)
 NOTHING_SAVED = "No se ha guardado nada."
 ASK_AGAIN = f"{NOTHING_SAVED} Vuelve a pedirme el cambio y te lo propondré."
 MAX_TOOL_CALLS = 4
@@ -122,7 +137,9 @@ def reply_to_chat(
     pending_changes: PendingChanges,
     detect_intent: bool = False,
     flow: ChatFlow | None = None,
+    beginner: bool = False,
 ) -> ChatMessage:
+    loads = allowed_fields(messages, beginner)
     confirmation = confirmation_for(messages)
     plain = confirmation is not None and is_plain_confirmation(
         messages[-1].content
@@ -158,6 +175,8 @@ def reply_to_chat(
             return _with_notice(opened, joints, messages)
     tools = build_tools(training_reader.get_catalog_filters())
     system_prompt = f"{SYSTEM_PROMPT} Hoy es {weekday_for(today)}."
+    if beginner:
+        system_prompt += f" {BEGINNER_PROMPT}"
     catalog: list[CatalogExerciseSummary] = []
     allowed: list[CatalogExerciseSummary] = []
     if joints:
@@ -185,6 +204,7 @@ def reply_to_chat(
             flow,
             messages,
             joints,
+            loads,
         )
         if opened is not None:
             return opened
@@ -192,14 +212,16 @@ def reply_to_chat(
     first = chat_model.chat(conversation, tools)
     calls = first.tool_calls[:MAX_TOOL_CALLS]
     if any(call.name in WRITE_TOOLS for call in calls):
-        calls = keep_added(
-            training_reader.get_routines(), calls, messages[-1].content, today
+        routines = training_reader.get_routines()
+        calls = tuple(
+            limit_loads(routines, call, loads)
+            for call in keep_added(routines, calls, messages[-1].content, today)
         )
     results: list[ToolResult] = []
     content = first.content
     if reviewing:
         opened = _open_review(
-            training_reader, calls, today, flow, messages, joints
+            training_reader, calls, today, flow, messages, joints, loads
         )
         if opened is not None:
             return opened
@@ -218,6 +240,7 @@ def reply_to_chat(
                     today,
                     confirmation,
                     joints,
+                    "weight_kg" in loads,
                 )
             )
         conversation += [
@@ -265,6 +288,9 @@ def reply_to_chat(
         content = f"{PROFESSIONAL_NOTICE}\n\n{content}"
     elif avoided and PROFESSIONAL_NOTICE not in content:
         content = f"{content}\n\n{PROFESSIONAL_NOTICE}"
+    # Un peso que no dictó el usuario ni está guardado es una propuesta.
+    reads = any(call.name == GET_ROUTINE_FOR_DAY for call in calls)
+    content = _with_guidance(content, messages, reads)
     # El flujo sigue por escrito hasta que se guarda un cambio.
     applied = any(result.applied_change for result in results)
     return ChatMessage(
@@ -281,22 +307,39 @@ def _open_review(
     flow: ChatFlow,
     messages: Sequence[ChatMessage],
     joints: Sequence[str],
+    loads: frozenset[str],
 ) -> ChatMessage | None:
     writes = [call for call in calls if call.name in WRITE_TOOLS]
     if writes:
-        writes = keep_added(
-            training_reader.get_routines(), writes, messages[-1].content, today
-        )
+        routines = training_reader.get_routines()
+        writes = [
+            limit_loads(routines, call, loads, lighter=flow.intent == "adapt")
+            for call in keep_added(
+                routines, writes, messages[-1].content, today
+            )
+        ]
     if not writes and not (joints and flow.intent == "adapt"):
         return None
     opened = open_review(training_reader, writes, today, flow, joints)
-    if opened is None or not (joints and _just_declared(messages)):
-        return opened
-    return ChatMessage(
-        "assistant",
-        f"{PROFESSIONAL_NOTICE}\n\n{opened.content}",
-        flow=opened.flow,
-    )
+    if opened is None:
+        return None
+    content = _with_guidance(opened.content, messages, False)
+    if joints and _just_declared(messages):
+        content = f"{PROFESSIONAL_NOTICE}\n\n{content}"
+    return ChatMessage("assistant", content, flow=opened.flow)
+
+
+def _with_guidance(
+    content: str, messages: Sequence[ChatMessage], reads_saved: bool
+) -> str:
+    if (
+        reads_saved
+        or not _KILOS.search(content)
+        or "orientativ" in content.lower()
+        or dictated_weight(recent_requests(messages))
+    ):
+        return content
+    return f"{content}\n\n{GUIDANCE_NOTE}"
 
 
 def _with_notice(

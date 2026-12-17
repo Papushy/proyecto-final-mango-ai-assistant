@@ -64,6 +64,7 @@ class ChatService:
         messages: Sequence[ChatMessage],
         flow: ChatFlow | None,
         consent: bool = False,
+        beginner: bool = False,
     ) -> ChatMessage:
         """Responde al último mensaje; sin flujo abierto detecta la intención."""
         with self._tracked(consent, flow.intent if flow else "chat") as event:
@@ -77,6 +78,7 @@ class ChatService:
                 self._pending_changes,
                 detect_intent=flow is None,
                 flow=flow,
+                beginner=beginner,
             )
             if reply.flow:
                 event.action = reply.flow.intent

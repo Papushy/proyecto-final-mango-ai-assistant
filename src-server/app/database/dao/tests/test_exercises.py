@@ -193,7 +193,7 @@ def test_exercise_name_query_is_exact(connection, routine):
     assert get_exercises_by_name(connection, "Sentadilla") == [created]
 
 
-@pytest.mark.parametrize("field", ["name", "sets", "reps", "order"])
+@pytest.mark.parametrize("field", ["name", "order"])
 def test_missing_required_value_fails(connection, routine, field):
     values = {"name": "Sentadilla", "sets": 4, "reps": 8, "order": 1}
     existing = add(connection, routine.id)

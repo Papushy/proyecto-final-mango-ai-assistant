@@ -27,8 +27,8 @@ class AlternativesContext:
     prompt: str
     # El ejercicio reconocido; nombrarlo en la respuesta no es proponerlo.
     exercise: CatalogExerciseSummary
-    # Ejercicio que carga una articulación a evitar y aun así se puede ofrecer.
-    loaded_option: CatalogExerciseSummary | None = None
+    # Los únicos que se pueden proponer como alternativa.
+    options: tuple[CatalogExerciseSummary, ...] = ()
 
 
 def alternatives_context(
@@ -48,11 +48,13 @@ def alternatives_context(
     )
     safe = _same_muscle(exercise, _catalog(training_reader, joints))
     if safe:
-        names = "; ".join(e.name for e in safe[:MAX_SUGGESTIONS])
+        options = tuple(safe[:MAX_SUGGESTIONS])
+        names = "; ".join(e.name for e in options)
         return AlternativesContext(
             f"{asking}, recomienda solo estos ejercicios del catálogo, del mismo "
             f"músculo{avoiding}: {names}. No propongas otros.",
             exercise,
+            options,
         )
     # Uno con material, para poder bajar el peso. Primero el que cargue menos
     # articulaciones a evitar y, a igualdad, el más fácil y el guiado.
@@ -81,7 +83,7 @@ def alternatives_context(
         f"que también carga {painful}. Aconséjale bajar considerablemente el "
         "peso respecto al que suele usar, sin dar cifras, y parar si nota dolor.",
         exercise,
-        option,
+        (option,),
     )
 
 

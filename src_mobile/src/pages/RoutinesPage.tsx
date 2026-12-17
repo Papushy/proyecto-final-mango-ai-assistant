@@ -158,7 +158,7 @@ export function RoutinesPage({
                 setView({ kind: "edit", weekday: dayRoutine.weekday })
               }
             >
-              Cambiar nombre, día o eliminar
+              Opciones
             </button>
           ) : null}
           <button

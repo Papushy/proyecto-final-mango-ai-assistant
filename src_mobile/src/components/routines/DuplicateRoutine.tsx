@@ -38,7 +38,7 @@ export function DuplicateRoutine({
 
   return (
     <details className="disclosure">
-      <summary>Duplicar en otro día</summary>
+      <summary>Duplicar rutina</summary>
       <label className="field">
         <span>Copiar al</span>
         <select
@@ -65,7 +65,7 @@ export function DuplicateRoutine({
             : void duplicate(false)
         }
       >
-        {busy ? "Duplicando…" : "Duplicar rutina"}
+        {busy ? "Duplicando…" : "Duplicar"}
       </button>
       {error ? (
         <p className="form-message form-message--error" role="alert">

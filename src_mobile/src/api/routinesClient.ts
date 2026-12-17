@@ -2,8 +2,8 @@ import { apiRequest, readJson } from "./http";
 
 export type RoutineExercise = {
   name: string;
-  sets: number;
-  reps: number;
+  sets: number | null;
+  reps: number | null;
   weight_kg: number | null;
 };
 

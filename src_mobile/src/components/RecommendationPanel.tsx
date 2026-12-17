@@ -102,6 +102,16 @@ export function RecommendationFormPanel({
         {multiSelect("Material", "equipment", EQUIPMENT)}
         {select("Nivel", "level", LEVELS)}
         {multiSelect("Grupos musculares", "muscle_groups", MUSCLE_GROUPS)}
+        <label className="multi-select__option">
+          <input
+            type="checkbox"
+            checked={form.include_loads}
+            onChange={(event) =>
+              setForm({ ...form, include_loads: event.target.checked })
+            }
+          />
+          Proponer series, repeticiones y peso
+        </label>
         <details className="disclosure">
           <summary>Añadir lesiones (opcional)</summary>
           {multiSelect("Músculos lesionados (opcional)", "injured_muscles", MUSCLE_GROUPS)}

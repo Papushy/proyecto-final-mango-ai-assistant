@@ -28,3 +28,9 @@ export function weekdaySortIndex(weekday: string): number {
   const index = WEEKDAYS.indexOf(weekday as Weekday);
   return index === -1 ? 99 : index;
 }
+
+/** El día de la semana del dispositivo. */
+export function todayWeekday(now: Date = new Date()): Weekday {
+  // getDay() empieza en domingo.
+  return WEEKDAYS[(now.getDay() + 6) % 7];
+}

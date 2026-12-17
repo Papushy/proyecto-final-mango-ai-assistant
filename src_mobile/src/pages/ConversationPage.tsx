@@ -38,6 +38,7 @@ import {
   savedMessage,
   type RecommendationForm,
 } from "../lib/recommendation";
+import { isBeginner } from "../lib/beginnerSetting";
 import {
   TELEMETRY_CONSENT_HINT,
   TELEMETRY_CONSENT_LABEL,
@@ -242,6 +243,7 @@ export function ConversationPage({
         fetch,
         undefined,
         telemetry,
+        await isBeginner(),
       );
       // Sin rutina sigue el formulario, con el motivo como texto.
       setMessages([...history, { role: "assistant", content: reply.content }]);
@@ -299,6 +301,7 @@ export function ConversationPage({
         undefined,
         { intent: flow.intent, day: day || flow.day },
         telemetry,
+        await isBeginner(),
       );
       setMessages([...history, { role: reply.role, content: reply.content }]);
       setFlow(reply.flow ?? null);
@@ -380,6 +383,7 @@ export function ConversationPage({
         undefined,
         flow ? { intent: flow.intent, day: flow.day } : undefined,
         telemetry,
+        await isBeginner(),
       );
       setMessages((current) => [
         ...current,

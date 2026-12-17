@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { getServerBaseUrl } from "./lib/serverConfig";
+import { BeginnerSetting } from "./components/BeginnerSetting";
 import { NavMenu, type AppTab } from "./components/NavMenu";
 import { ServerUrlPanel } from "./components/ServerUrlPanel";
 import { ConversationPage } from "./pages/ConversationPage";
@@ -7,7 +8,7 @@ import { RoutinesPage } from "./pages/RoutinesPage";
 import "./styles/theme.css";
 
 function App() {
-  const [tab, setTab] = useState<AppTab>("conversation");
+  const [tab, setTab] = useState<AppTab>("routines");
   const [serverBaseUrl, setServerBaseUrl] = useState<string | null>(null);
   const [serverConfigVersion, setServerConfigVersion] = useState(0);
   const [routinesVersion, setRoutinesVersion] = useState(0);
@@ -53,6 +54,7 @@ function App() {
             routinesVersion={routinesVersion}
           />
         </div>
+        <BeginnerSetting />
         <ServerUrlPanel onSaved={handleServerUrl} />
       </main>
     </div>

@@ -1,6 +1,10 @@
 import { FormEvent, useState } from "react";
 import type { RoutineExercise } from "../../api/routinesClient";
-import { parsePositiveInteger } from "../../lib/exerciseNumbers";
+import {
+  fromDraft,
+  toDraft,
+  type ExerciseDraft,
+} from "../../lib/exerciseDraft";
 
 type ExerciseFormProps = {
   submitLabel: string;
@@ -20,48 +24,25 @@ export function ExerciseForm({
   onCancel,
   secondary = false,
 }: ExerciseFormProps) {
-  const [name, setName] = useState(initial?.name ?? "");
-  const [sets, setSets] = useState(String(initial?.sets ?? 3));
-  const [reps, setReps] = useState(String(initial?.reps ?? 10));
-  const [weight, setWeight] = useState(
-    initial?.weight_kg != null ? String(initial.weight_kg) : "",
-  );
+  const [draft, setDraft] = useState(() => toDraft(initial));
   const [localError, setLocalError] = useState<string | null>(null);
+  const { name, sets, reps, weight } = draft;
+  const set = (key: keyof ExerciseDraft) => (value: string) =>
+    setDraft((previous) => ({ ...previous, [key]: value }));
+  const setName = set("name");
+  const setSets = set("sets");
+  const setReps = set("reps");
+  const setWeight = set("weight");
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
     setLocalError(null);
-    const setsN = parsePositiveInteger(sets);
-    const repsN = parsePositiveInteger(reps);
-    if (!name.trim()) {
-      setLocalError("El nombre del ejercicio es obligatorio.");
+    const result = fromDraft(draft);
+    if ("error" in result) {
+      setLocalError(result.error);
       return;
     }
-    if (setsN == null) {
-      setLocalError("Las series deben ser un número entero mayor que cero.");
-      return;
-    }
-    if (repsN == null) {
-      setLocalError(
-        "Las repeticiones deben ser un número entero mayor que cero.",
-      );
-      return;
-    }
-    let weight_kg: number | null = null;
-    if (weight.trim()) {
-      const w = Number(weight);
-      if (!Number.isFinite(w) || w < 0) {
-        setLocalError("El peso debe ser un número válido (kg).");
-        return;
-      }
-      weight_kg = w;
-    }
-    await onSubmit({
-      name: name.trim(),
-      sets: setsN,
-      reps: repsN,
-      weight_kg,
-    });
+    await onSubmit(result.exercise);
   }
 
   return (

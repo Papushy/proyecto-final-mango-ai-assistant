@@ -2,18 +2,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { formatApiError } from "../api/apiError";
 import type { Routine } from "../api/routinesClient";
 import { listRoutines } from "../api/routinesClient";
-import { RowMenu } from "../components/RowMenu";
 import { RoutineEditor } from "../components/routines/RoutineEditor";
+import { RoutineTable } from "../components/routines/RoutineTable";
 import {
   MISSING_EDITED_ROUTINE_MESSAGE,
   reconcileRoutineView,
   type RoutineViewState,
 } from "../lib/routineView";
-import {
-  WEEKDAYS,
-  weekdayLabel,
-  weekdaySortIndex,
-} from "../lib/weekdays";
+import { todayWeekday, WEEKDAYS, weekdayLabel } from "../lib/weekdays";
 
 type RoutinesPageProps = {
   serverConfigVersion?: number;
@@ -32,13 +28,7 @@ export function RoutinesPage({
   const viewRef = useRef(view);
   viewRef.current = view;
 
-  const sortedRoutines = useMemo(
-    () =>
-      [...routines].sort(
-        (a, b) => weekdaySortIndex(a.weekday) - weekdaySortIndex(b.weekday),
-      ),
-    [routines],
-  );
+  const [day, setDay] = useState<string>(() => todayWeekday());
 
   const busyWeekdays = useMemo(
     () => new Set(routines.map((routine) => routine.weekday)),
@@ -101,10 +91,25 @@ export function RoutinesPage({
     );
   }
 
+  const dayRoutine = routines.find((routine) => routine.weekday === day) ?? null;
+  const isToday = day === todayWeekday();
+
   return (
     <section className="screen" aria-labelledby="routines-heading">
       <header className="screen-header">
-        <h1 id="routines-heading">Rutinas</h1>
+        <h1 id="routines-heading">
+          {dayRoutine ? dayRoutine.name : "Rutinas"}
+        </h1>
+        <label className="field">
+          <span>{isToday ? "Hoy" : "Día"}</span>
+          <select value={day} onChange={(event) => setDay(event.target.value)}>
+            {WEEKDAYS.map((value) => (
+              <option key={value} value={value}>
+                {weekdayLabel(value)}
+              </option>
+            ))}
+          </select>
+        </label>
       </header>
 
       {loading ? (
@@ -119,60 +124,53 @@ export function RoutinesPage({
         </p>
       ) : null}
 
-      {!loading && !error && sortedRoutines.length === 0 ? (
-        <p>No hay rutinas guardadas. Crea la primera con «Nueva rutina».</p>
-      ) : null}
-
-      {!loading && sortedRoutines.length > 0 ? (
-        <ul className="rows">
-          {sortedRoutines.map((routine) => (
-            <li key={routine.weekday} className="routine">
-              <div className="routine__main">
-                <h2 className="routine__day">{weekdayLabel(routine.weekday)}</h2>
-                <p className="support">
-                  {routine.name}, {routine.exercises.length} ejercicio
-                  {routine.exercises.length === 1 ? "" : "s"}
-                </p>
-              </div>
-              <RowMenu
-                label={`Acciones del ${weekdayLabel(routine.weekday).toLowerCase()}`}
-                items={[
-                  {
-                    label: "Editar",
-                    onSelect: () =>
-                      setView({ kind: "edit", weekday: routine.weekday }),
-                  },
-                ]}
-              />
-            </li>
-          ))}
-        </ul>
-      ) : null}
-
-      {sortedRoutines.length > 0 && freeWeekdays.length > 1 ? (
-        <p className="support">
-          Días libres:{" "}
-          {freeWeekdays.map((day) => weekdayLabel(day).toLowerCase()).join(", ")}
+      {dayRoutine ? (
+        <RoutineTable
+          key={dayRoutine.weekday}
+          routine={dayRoutine}
+          onChanged={(updated) =>
+            setRoutines((current) =>
+              current.map((routine) =>
+                routine.weekday === updated.weekday ? updated : routine,
+              ),
+            )
+          }
+        />
+      ) : !loading && !error ? (
+        <p>
+          {isToday ? "Hoy" : `El ${weekdayLabel(day).toLowerCase()}`} no hay
+          rutina. Créala aquí o pídesela al asistente.
         </p>
       ) : null}
-      <button
-        type="button"
-        className="button button--text"
-        onClick={() => void loadRoutines()}
-        disabled={loading}
-      >
-        Recargar rutinas
-      </button>
 
-      {!error && freeWeekdays.length > 0 ? (
+      <div className="stack stack--actions">
+        {dayRoutine ? (
+          <button
+            type="button"
+            className="button button--text"
+            onClick={() => setView({ kind: "edit", weekday: dayRoutine.weekday })}
+          >
+            Cambiar nombre, día o eliminar
+          </button>
+        ) : null}
+        <button
+          type="button"
+          className="button button--text"
+          onClick={() => void loadRoutines()}
+          disabled={loading}
+        >
+          Recargar rutinas
+        </button>
+      </div>
+
+      {!error && !loading && !dayRoutine ? (
         <div className="dock">
           <button
             type="button"
             className="button button--primary"
-            onClick={() => setView({ kind: "create", weekday: freeWeekdays[0] })}
-            disabled={loading}
+            onClick={() => setView({ kind: "create", weekday: day })}
           >
-            Nueva rutina
+            Crear rutina
           </button>
         </div>
       ) : null}

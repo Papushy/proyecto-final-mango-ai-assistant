@@ -3,8 +3,8 @@ import { useEffect, useRef, useState } from "react";
 export type AppTab = "conversation" | "routines";
 
 const tabs: { id: AppTab; label: string }[] = [
-  { id: "conversation", label: "Conversación" },
   { id: "routines", label: "Rutinas" },
+  { id: "conversation", label: "Conversación" },
 ];
 
 type NavMenuProps = {

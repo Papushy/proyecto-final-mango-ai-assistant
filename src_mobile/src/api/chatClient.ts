@@ -199,10 +199,16 @@ export async function sendChatMessage(
   timeoutMs = 120_000,
   flow?: Pick<ChatFlow, "intent" | "day">,
   telemetryConsent = false,
+  beginner = false,
 ): Promise<ChatReply> {
   const reply = await postChat(
     chatEndpoint(baseUrl),
-    { messages, flow, telemetry_consent: telemetryConsent || undefined },
+    {
+      messages,
+      flow,
+      telemetry_consent: telemetryConsent || undefined,
+      beginner: beginner || undefined,
+    },
     fetchImpl,
     timeoutMs,
   );
@@ -247,6 +253,7 @@ export async function requestRecommendation(
   fetchImpl: typeof fetch = fetch,
   timeoutMs = 120_000,
   telemetryConsent = false,
+  beginner = false,
 ): Promise<{ content: string; routine: Routine | null }> {
   const reply = await postChat(
     `${chatEndpoint(baseUrl)}/recommendation`,
@@ -255,6 +262,7 @@ export async function requestRecommendation(
       messages,
       previous,
       telemetry_consent: telemetryConsent || undefined,
+      beginner: beginner || undefined,
     },
     fetchImpl,
     timeoutMs,

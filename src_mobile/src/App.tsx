@@ -54,8 +54,17 @@ function App() {
             routinesVersion={routinesVersion}
           />
         </div>
-        <BeginnerSetting />
-        <ServerUrlPanel onSaved={handleServerUrl} />
+        <div className="app-shell__panel" hidden={tab !== "options"}>
+          <section className="screen" aria-labelledby="options-heading">
+            <header className="screen-header">
+              <h1 id="options-heading">Opciones</h1>
+            </header>
+            <div className="stack">
+              <BeginnerSetting />
+              <ServerUrlPanel onSaved={handleServerUrl} />
+            </div>
+          </section>
+        </div>
       </main>
     </div>
   );

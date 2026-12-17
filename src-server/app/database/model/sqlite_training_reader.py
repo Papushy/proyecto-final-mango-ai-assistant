@@ -79,6 +79,7 @@ class SqliteTrainingReader(TrainingReader):
                 equipment=row.equipment,
                 level=row.level,
                 joints=row.joints,
+                secondary_muscle_groups=row.secondary_muscle_groups,
             )
             for row in rows
         ]

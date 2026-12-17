@@ -550,7 +550,8 @@ def test_database_error_returns_500(tmp_path, caplog, content):
     assert NEUTRAL_SECRET not in response.text
     assert NEUTRAL_SECRET not in caplog.text
     assert "rodilla" not in caplog.text
-    assert len(model.calls) == 1
+    # El catálogo se lee antes de llamar al modelo para reconocer ejercicios.
+    assert model.calls == []
     assert database_path.exists() == (content is not None)
 
     # La excepción llega al servidor sin la conversación ni la articulación.

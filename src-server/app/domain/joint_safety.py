@@ -32,6 +32,8 @@ _NO_CONCERN = re.compile(
     r"\b(no (me )?(duelen?|molestan?)|no tengo|sin (dolor|molestias|lesion\w*)|"
     r"ya no)\b"
 )
+STOP_TRAINING_NOTICE = "Consejo: Deja de entrenar y acude a un médico."
+_PAIN = re.compile(r"\b(dolor(es)?|duelen?|doliendo|molestias?|molestan?)\b")
 # En la respuesta a la entrevista, «hombros» tras estas palabras es un grupo.
 _TRAINING = re.compile(r"\b(entrenar|trabajar|grupos?|musculos?|quiero)\b")
 _NONE_ANSWERS = ("no", "nada", "ninguna", "ninguno")
@@ -62,6 +64,23 @@ def joints_to_avoid(messages: Sequence[Message]) -> tuple[str, ...]:
         elif message.role == "assistant":
             previous = message.content
     return tuple(joint for joint in _JOINT_PATTERNS if joint in found)
+
+
+def pain_again(messages: Sequence[Message]) -> bool:
+    """Indica si el último mensaje habla de dolor y uno anterior ya lo hizo."""
+    said = [m.content for m in messages if m.role == "user"]
+    return (
+        bool(said)
+        and _mentions_pain(said[-1])
+        and any(map(_mentions_pain, said[:-1]))
+    )
+
+
+def _mentions_pain(content: str) -> bool:
+    return any(
+        _PAIN.search(clause) and not _NO_CONCERN.search(clause)
+        for clause in map(normalize_text, re.split(r"[,.;:\n]|\bpero\b", content))
+    )
 
 
 def joints_in_message(content: str, previous_reply: str) -> set[str]:

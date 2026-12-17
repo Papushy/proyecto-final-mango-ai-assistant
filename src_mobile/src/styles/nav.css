@@ -1,0 +1,44 @@
+/* Menú */
+
+.nav-menu {
+  position: absolute;
+  z-index: 2;
+  top: calc(var(--s3) + var(--safe-top));
+  right: max(var(--s4), calc((100% - 40rem) / 2 + var(--s4)));
+}
+
+.nav-menu__toggle {
+  width: var(--tap);
+  height: var(--tap);
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font-size: var(--title);
+  cursor: pointer;
+}
+
+.nav-menu__items {
+  position: absolute;
+  right: 0;
+  top: 100%;
+  display: grid;
+  width: max-content;
+  max-width: calc(100vw - 2 * var(--s4));
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.nav-menu__item {
+  min-height: var(--control);
+  padding: 0 var(--s4);
+  border: 0;
+  background: none;
+  text-align: left;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.nav-menu__item--active {
+  color: var(--accent);
+  font-weight: 600;
+}

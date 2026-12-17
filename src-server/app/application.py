@@ -13,7 +13,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.chat import router as chat_router
-from app.api.chat import validation_error_handler
+from app.api.errors import validation_error_handler
 from app.api.routines import router as routines_router
 from app.database.model.sqlite_training_reader import SqliteTrainingReader
 from app.database.model.sqlite_training_writer import SqliteTrainingWriter

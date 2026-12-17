@@ -1,50 +1,16 @@
-from datetime import date
-
 import pytest
 
-from app.database.model.sqlite_training_reader import SqliteTrainingReader
-from app.database.model.sqlite_training_writer import SqliteTrainingWriter
-from app.database.sqlite.initialize import initialize_database
 from app.domain.data_model.training import RoutineDetail, RoutineExercise
 from app.domain.joint_safety import PROFESSIONAL_NOTICE
-from app.services.chat import reply_to_chat
+from app.services.chat.reply import reply_to_chat
 from app.services.chat_flows import NO_ROUTINES, NO_ROUTINE_THAT_DAY, OPEN_FLOW
 from app.services.data_model.chat_flow import ChatFlow
 from app.services.data_model.chat_message import ChatMessage, ToolCall
 from app.services.data_model.model_reply import ModelReply
 from app.services.model.pending_changes import PendingChanges
-from app.services.routine_changes import PROPOSAL_PREFIX, WRITE_TOOLS
-
-TODAY = date(2026, 12, 14)  # lunes
-
-
-class FakeChatModel:
-    def __init__(self, *replies):
-        self.replies = list(replies)
-        self.calls = []
-        self.tools = []
-
-    def chat(self, messages, tools=()):
-        self.calls.append(list(messages))
-        self.tools.append([tool.name for tool in tools])
-        return self.replies[len(self.calls) - 1]
-
-
-@pytest.fixture
-def database_path(tmp_path):
-    path = tmp_path / "mango.db"
-    initialize_database(path)
-    return path
-
-
-@pytest.fixture
-def reader(database_path):
-    return SqliteTrainingReader(database_path)
-
-
-@pytest.fixture
-def writer(database_path):
-    return SqliteTrainingWriter(database_path)
+from app.services.routine_changes.confirmation import PROPOSAL_PREFIX
+from app.services.routine_changes.tool_names import WRITE_TOOLS
+from app.services.tests.conftest import TODAY, FakeChatModel
 
 
 def save(writer, weekday):
@@ -63,14 +29,18 @@ def opening(**arguments):
     return ModelReply("", (ToolCall(OPEN_FLOW, arguments),))
 
 
+def names(tools):
+    return [tool.name for tool in tools]
+
+
 def test_without_intent_the_message_is_answered_as_usual(reader, writer):
     model = FakeChatModel(ModelReply("no"), ModelReply("Una respuesta normal"))
 
     reply = ask(model, reader, writer, ["¿qué es el RPE?"], detect_intent=True)
 
     assert reply == ChatMessage("assistant", "Una respuesta normal")
-    assert model.tools[0] == [OPEN_FLOW]
-    assert set(WRITE_TOOLS) <= set(model.tools[1])
+    assert names(model.tools[0]) == [OPEN_FLOW]
+    assert set(WRITE_TOOLS) <= set(names(model.tools[1]))
 
 
 def test_recommendation_opens_the_form_with_one_model_call(reader, writer):
@@ -191,8 +161,8 @@ def test_open_flow_continues_by_text_with_write_tools(reader, writer):
     )
 
     assert reply.flow == ChatFlow("modify", "text", "lunes")
-    assert set(WRITE_TOOLS) <= set(model.tools[1])
-    assert OPEN_FLOW not in model.tools[1]
+    assert set(WRITE_TOOLS) <= set(names(model.tools[1]))
+    assert OPEN_FLOW not in names(model.tools[1])
     assert "del lunes" in model.calls[1][0].content
 
 

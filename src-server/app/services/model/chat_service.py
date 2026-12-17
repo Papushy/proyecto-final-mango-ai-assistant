@@ -5,7 +5,7 @@ from datetime import date
 
 from app.domain.model.training_reader import TrainingReader
 from app.domain.model.training_writer import TrainingWriter
-from app.services.chat import reply_to_chat
+from app.services.chat.reply import reply_to_chat
 from app.services.data_model.agent_event import AgentEvent
 from app.services.data_model.chat_flow import ChatFlow
 from app.services.data_model.chat_message import ChatMessage
@@ -23,8 +23,8 @@ from app.services.model.errors import (
 from app.services.model.pending_changes import PendingChanges
 from app.services.model.rate_limiter import RateLimiter
 from app.services.model.routine_mapping import RoutineMapping
-from app.services.routine_recommendation import recommend_routine
-from app.services.routine_review import NOT_APPLIED, decide_change
+from app.services.routine_recommendation.recommend import recommend_routine
+from app.services.routine_review.steps import NOT_APPLIED, decide_change
 
 _ERROR_CODES = {
     ModelUnavailableError: "model_unavailable",

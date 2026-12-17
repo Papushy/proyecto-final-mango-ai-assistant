@@ -5,31 +5,26 @@ from datetime import date
 import pytest
 
 from app.domain.data_model.training import RoutineDetail, RoutineExercise
-from app.services.data_model.chat_message import ChatMessage, ToolCall
+from app.services.data_model.chat_message import ToolCall
 from app.services.model.errors import (
     ExerciseNotFoundError,
     RoutineDayTakenError,
     RoutineNotFoundError,
 )
-from app.services.routine_changes import (
-    CONFIRMATIONS,
+from app.services.routine_changes.apply import handle_change, rejected_write_result
+from app.services.routine_changes.confirmation import proposal_text
+from app.services.routine_changes.tool_names import (
     DELETE_EXERCISE,
     DELETE_ROUTINE,
     EDIT_EXERCISE,
     EDIT_ROUTINE,
-    PROPOSAL_PREFIX,
     SAVE_EXERCISE,
     SAVE_ROUTINE,
     WRITE_TOOLS,
-    confirmation_for,
-    handle_change,
-    proposal_text,
-    rejected_write_result,
 )
 
 MONDAY = date(2026, 12, 14)
 SECRET_VALUE = "valor-secreto-rodilla"
-PROPOSAL = proposal_text("Borrar la rutina del lunes")
 
 
 class FakeReader:
@@ -112,6 +107,71 @@ def propose(name, arguments, *routines, today=MONDAY):
     return result.proposed_change
 
 
+CASES = {
+    SAVE_ROUTINE: (
+        {"day": "jueves", "name": "Pierna", "exercises": NEW_EXERCISES},
+        [],
+        ["Pierna", "Sentadilla", "Plancha", "jueves"],
+        (
+            "save_routine",
+            (
+                RoutineDetail(
+                    "jueves",
+                    "Pierna",
+                    (
+                        RoutineExercise("Sentadilla", 4, 6, 80),
+                        RoutineExercise("Plancha", 3, 1, None),
+                    ),
+                ),
+            ),
+            {"replace": False},
+        ),
+    ),
+    EDIT_ROUTINE: (
+        {"routine": "lunes", "name": "Torso", "day": "miércoles"},
+        [monday_routine()],
+        ["Antes", "Después", "Empuje", "Torso", "lunes", "miércoles"],
+        ("edit_routine", ("lunes",), {"name": "Torso", "new_weekday": "miercoles"}),
+    ),
+    DELETE_ROUTINE: (
+        {"routine": "Empuje"},
+        [monday_routine()],
+        ["Empuje", "Press banca", "Fondos", "Press militar", "lunes"],
+        ("delete_routine", ("lunes",), {}),
+    ),
+    SAVE_EXERCISE: (
+        {"routine": "lunes", "name": "Curl", "sets": 3, "reps": 12, "weight_kg": 15.5},
+        [monday_routine()],
+        ["Curl", "3 series", "12 repeticiones", "15.5 kg", "Empuje"],
+        ("save_exercise", ("lunes", RoutineExercise("Curl", 3, 12, 15.5)), {}),
+    ),
+    EDIT_EXERCISE: (
+        {
+            "routine": "lunes",
+            "exercise": "fondos",
+            "name": "Fondos lastrados",
+            "sets": 4,
+            "reps": 8,
+            "weight_kg": 10,
+        },
+        [monday_routine()],
+        ["Antes", "Después", "Fondos", "Fondos lastrados", "sin peso", "10 kg"],
+        (
+            "edit_exercise",
+            ("lunes", 2, RoutineExercise("Fondos lastrados", 4, 8, 10)),
+            {},
+        ),
+    ),
+    DELETE_EXERCISE: (
+        {"routine": "lunes", "exercise": "Press militar"},
+        [monday_routine()],
+        ["Press militar", "3 series", "32.5 kg", "Empuje"],
+        ("delete_exercise", ("lunes", 3), {}),
+    ),
+}
+PIERNA = {"day": "lunes", "name": "Pierna", "exercises": NEW_EXERCISES}
+
+
 def test_save_routine_without_confirmation_only_proposes():
     arguments = {"day": "lunes", "name": "Pierna", "exercises": NEW_EXERCISES}
 
@@ -154,99 +214,6 @@ def test_confirmed_save_routine_calls_writer():
     assert result.applied_change == description
     assert result.proposed_change is None
     assert payload(result)["estado"] == "guardado"
-
-
-@pytest.mark.parametrize(
-    "answer",
-    [
-        "si",
-        "Sí",
-        "VALE",
-        "ok.",
-        "Confirmo",
-        "adelante",
-        "De acuerdo",
-        "hazlo",
-        "dale",
-        "guárdalo",
-        "guardala",
-        "bórralo",
-        "borrala",
-        "elimínalo",
-        "eliminala",
-        "¡Sí, adelante!",
-        "  sí   por favor ",
-    ],
-)
-def test_confirmation_for_accepts_the_closed_list(answer):
-    messages = [
-        ChatMessage("user", "borra mi rutina"),
-        ChatMessage("assistant", PROPOSAL),
-        ChatMessage("user", answer),
-    ]
-
-    assert confirmation_for(messages) == PROPOSAL
-
-
-def test_confirmations_are_normalized():
-    assert all(c == c.lower() and c.isascii() for c in CONFIRMATIONS)
-    assert len(CONFIRMATIONS) == len(set(CONFIRMATIONS))
-
-
-@pytest.mark.parametrize(
-    "answer",
-    [
-        "no",
-        "No, déjalo",
-        "sí, pero no",
-        "sí no",
-        "cancela",
-        "quizá",
-        "siempre",
-        "okey",
-        "vale pero no lo hagas",
-        "",
-    ],
-)
-def test_confirmation_for_rejects_everything_else(answer):
-    messages = [ChatMessage("assistant", PROPOSAL), ChatMessage("user", answer)]
-
-    assert confirmation_for(messages) is None
-
-
-@pytest.mark.parametrize(
-    "messages",
-    [
-        [],
-        [ChatMessage("user", "sí")],
-        [ChatMessage("user", "hola"), ChatMessage("user", "sí")],
-        [ChatMessage("assistant", PROPOSAL)],
-    ],
-    ids=["vacio", "sin_asistente", "dos_de_usuario", "ultimo_asistente"],
-)
-def test_confirmation_for_needs_assistant_then_user(messages):
-    assert confirmation_for(messages) is None
-
-
-@pytest.mark.parametrize(
-    "answer", ["no", "no, déjalo", "sí, pero no"], ids=["no", "no_dejalo", "si_pero_no"]
-)
-def test_rejection_never_writes(answer):
-    routine = monday_routine()
-    arguments = {"routine": "lunes", "exercise": "Fondos"}
-    description = propose(DELETE_EXERCISE, arguments, routine)
-    confirmation = confirmation_for(
-        [ChatMessage("assistant", proposal_text(description)), ChatMessage("user", answer)]
-    )
-
-    result, writer = handle(
-        DELETE_EXERCISE, arguments, routine, confirmation=confirmation
-    )
-
-    assert confirmation is None
-    assert writer.calls == []
-    assert result.applied_change is None
-    assert result.proposed_change == description
 
 
 def test_save_routine_on_taken_day_returns_error():
@@ -566,70 +533,6 @@ def test_routine_is_found_by_today_and_by_name_ignoring_case_and_accents():
     assert by_name.proposed_change
 
 
-CASES = {
-    SAVE_ROUTINE: (
-        {"day": "jueves", "name": "Pierna", "exercises": NEW_EXERCISES},
-        [],
-        ["Pierna", "Sentadilla", "Plancha", "jueves"],
-        (
-            "save_routine",
-            (
-                RoutineDetail(
-                    "jueves",
-                    "Pierna",
-                    (
-                        RoutineExercise("Sentadilla", 4, 6, 80),
-                        RoutineExercise("Plancha", 3, 1, None),
-                    ),
-                ),
-            ),
-            {"replace": False},
-        ),
-    ),
-    EDIT_ROUTINE: (
-        {"routine": "lunes", "name": "Torso", "day": "miércoles"},
-        [monday_routine()],
-        ["Antes", "Después", "Empuje", "Torso", "lunes", "miércoles"],
-        ("edit_routine", ("lunes",), {"name": "Torso", "new_weekday": "miercoles"}),
-    ),
-    DELETE_ROUTINE: (
-        {"routine": "Empuje"},
-        [monday_routine()],
-        ["Empuje", "Press banca", "Fondos", "Press militar", "lunes"],
-        ("delete_routine", ("lunes",), {}),
-    ),
-    SAVE_EXERCISE: (
-        {"routine": "lunes", "name": "Curl", "sets": 3, "reps": 12, "weight_kg": 15.5},
-        [monday_routine()],
-        ["Curl", "3 series", "12 repeticiones", "15.5 kg", "Empuje"],
-        ("save_exercise", ("lunes", RoutineExercise("Curl", 3, 12, 15.5)), {}),
-    ),
-    EDIT_EXERCISE: (
-        {
-            "routine": "lunes",
-            "exercise": "fondos",
-            "name": "Fondos lastrados",
-            "sets": 4,
-            "reps": 8,
-            "weight_kg": 10,
-        },
-        [monday_routine()],
-        ["Antes", "Después", "Fondos", "Fondos lastrados", "sin peso", "10 kg"],
-        (
-            "edit_exercise",
-            ("lunes", 2, RoutineExercise("Fondos lastrados", 4, 8, 10)),
-            {},
-        ),
-    ),
-    DELETE_EXERCISE: (
-        {"routine": "lunes", "exercise": "Press militar"},
-        [monday_routine()],
-        ["Press militar", "3 series", "32.5 kg", "Empuje"],
-        ("delete_exercise", ("lunes", 3), {}),
-    ),
-}
-
-
 def test_every_write_tool_has_a_case():
     assert set(CASES) == set(WRITE_TOOLS)
 
@@ -897,85 +800,6 @@ def test_truncated_routine_after_confirmation_is_a_new_proposal():
     assert result.proposed_change != description
     assert "Plancha" not in result.proposed_change
     assert payload(result)["estado"] == "pendiente_de_confirmacion"
-
-
-def test_saved_notice_is_not_a_confirmation_of_the_change():
-    arguments = {"routine": "lunes", "exercise": "Fondos"}
-    description = propose(DELETE_EXERCISE, arguments, monday_routine())
-
-    result, writer = handle(
-        DELETE_EXERCISE,
-        arguments,
-        monday_routine(),
-        confirmation=f"Cambio guardado:\n{description}",
-    )
-
-    assert writer.calls == []
-    assert result.proposed_change == description
-
-
-@pytest.mark.parametrize(
-    "previous",
-    [
-        "¿Quieres que borre la rutina del lunes?",
-        "Cambio guardado:\nSe ha eliminado la rutina del lunes.",
-        "Te propongo borrar la rutina del lunes. ¿Sí?",
-    ],
-    ids=["pregunta_del_modelo", "aviso_de_guardado", "texto_sin_prefijo"],
-)
-def test_confirmation_for_needs_a_previous_proposal(previous):
-    messages = [ChatMessage("assistant", previous), ChatMessage("user", "sí")]
-
-    assert confirmation_for(messages) is None
-
-
-def test_confirmation_for_needs_the_exact_proposal_prefix():
-    previous = f"Hola.\n{PROPOSAL_PREFIX.upper()}\nBorrar la rutina."
-    messages = [ChatMessage("assistant", previous), ChatMessage("user", "sí")]
-
-    assert confirmation_for(messages) is None
-
-
-def test_confirmation_for_ignores_spacing_in_the_proposal_prefix():
-    spaced = PROPOSAL_PREFIX.replace(" ", "  \n ")
-    previous = f"Hola.\n  {spaced}\nBorrar la rutina.  "
-    messages = [ChatMessage("assistant", previous), ChatMessage("user", "sí")]
-
-    assert confirmation_for(messages) == previous
-
-
-@pytest.mark.parametrize("answer", ["SÍ", "Sí.", "¡Sí!"])
-def test_user_confirmation_stays_normalized(answer):
-    messages = [ChatMessage("assistant", PROPOSAL), ChatMessage("user", answer)]
-
-    assert confirmation_for(messages) == PROPOSAL
-
-
-@pytest.mark.parametrize(
-    "answer",
-    ["Si la borro, ¿puedo recuperarla después?", "¿sí?", "sí?", "vale ¿seguro?"],
-)
-def test_question_is_not_a_confirmation(answer):
-    messages = [ChatMessage("assistant", PROPOSAL), ChatMessage("user", answer)]
-
-    assert confirmation_for(messages) is None
-
-
-@pytest.mark.parametrize("answer", ["Sí.", "¡Sí!"])
-def test_exclamation_and_period_still_confirm(answer):
-    messages = [ChatMessage("assistant", PROPOSAL), ChatMessage("user", answer)]
-
-    assert confirmation_for(messages) == PROPOSAL
-
-
-def test_proposal_text_wraps_the_description():
-    text = proposal_text("Borrar X")
-
-    assert text.startswith(PROPOSAL_PREFIX)
-    assert "\nBorrar X\n" in text
-
-
-PIERNA = {"day": "lunes", "name": "Pierna", "exercises": NEW_EXERCISES}
 
 
 @pytest.mark.parametrize(

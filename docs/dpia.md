@@ -26,7 +26,7 @@ Fuente: docs/CONSTITUTION.md, sección «Datos personales»; el plazo de 30 minu
 - **Fines:** recordar la rutina de cada día, dar consejos orientativos sobre lo que el usuario comenta y, con consentimiento, saber si el asistente cumple lo que se le pide.
 - **Sistemas:** app móvil Tauri 2, servidor local, modelo local en Ollama y conexión por Tailscale desde fuera de casa, y PostHog (UE) como servicio externo para las métricas de uso.
 
-Fuente: docs/CONSTITUTION.md, secciones «Alcance» y «Principios»; entrevista (2026-12-11); src-server/app/database/dao/routines.py y src-server/app/database/dao/exercises.py; src-server/app/api/chat.py, src-server/app/llm/model/ollama_chat.py y src-server/app/application.py; src-server/app/services/chat.py, src-server/app/services/chat_tools.py, src-server/app/services/routine_changes.py, src-server/app/database/model/sqlite_training_reader.py y src-server/app/database/model/sqlite_training_writer.py; src-server/app/services/model/chat_service.py y src-server/app/telemetry/model/posthog_telemetry.py
+Fuente: docs/CONSTITUTION.md, secciones «Alcance» y «Principios»; entrevista (2026-12-11); src-server/app/database/dao/routines.py y src-server/app/database/dao/exercises.py; src-server/app/api/chat.py, src-server/app/llm/model/ollama_chat.py y src-server/app/application.py; src-server/app/services/chat/, src-server/app/services/chat_tools/, src-server/app/services/routine_changes/, src-server/app/database/model/sqlite_training_reader.py y src-server/app/database/model/sqlite_training_writer.py; src-server/app/services/model/chat_service.py y src-server/app/telemetry/model/posthog_telemetry.py
 
 ## 2. Necesidad y proporcionalidad
 
@@ -63,7 +63,7 @@ Fuente: .claude/skills/data-protection-guideline/assets/checklist.md; entrevista
 | Servicios externos sin nombrar | El único servicio externo es PostHog, con consentimiento previo y lista cerrada de propiedades; cualquier servicio nuevo se nombra en la spec | Parcial: la conversación y los resultados de las funciones solo van a Ollama en el propio ordenador, y a PostHog solo van las métricas descritas en la sección 1 |
 | Valores por defecto permisivos | Cada campo nuevo se recoge solo si una finalidad escrita lo necesita | Prevista, no implementada |
 
-Fuente: docs/CONSTITUTION.md, sección «Principios»; entrevista (2026-12-11); src-server/app/database/sqlite/query/ y src-server/app/database/sqlite/tests/test_schemas.py; src-server/app/api/chat.py y src-server/app/application.py; src-server/app/services/chat.py, src-server/app/services/chat_tools.py, src-server/app/services/routine_changes.py y src-server/app/database/model/sqlite_training_reader.py; src-server/app/telemetry/model/posthog_telemetry.py
+Fuente: docs/CONSTITUTION.md, sección «Principios»; entrevista (2026-12-11); src-server/app/database/sqlite/query/ y src-server/app/database/sqlite/tests/test_schemas.py; src-server/app/api/chat.py y src-server/app/application.py; src-server/app/services/chat/, src-server/app/services/chat_tools/, src-server/app/services/routine_changes/ y src-server/app/database/model/sqlite_training_reader.py; src-server/app/telemetry/model/posthog_telemetry.py
 
 > **Hueco:** De estas medidas, solo están implementadas la parte de la base de datos y del servidor de la primera, con las funciones de escritura del agente sujetas a la confirmación del usuario, y la parte del servidor de la tercera. El resto espera al código de la app y de la conexión remota.
 

@@ -68,5 +68,5 @@ def detects_intent():
 def without_intent_detection(request, monkeypatch):
     # Los dobles responden solo a la conversación; la detección va aparte.
     if "detects_intent" not in request.fixturenames:
-        monkeypatch.setattr("app.services.chat.detect_flow", lambda *_: None)
+        monkeypatch.setattr("app.services.chat.reply.detect_flow", lambda *_: None)
 

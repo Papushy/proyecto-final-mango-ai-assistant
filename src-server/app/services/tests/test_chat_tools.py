@@ -6,13 +6,15 @@ import pytest
 from app.database.dao.exercise_catalog import MUSCLE_GROUPS
 from app.database.model.sqlite_training_reader import SqliteTrainingReader
 from app.database.sqlite.initialize import initialize_database
-from app.services.chat_tools import (
+from app.domain.data_model.training import WEEKDAYS
+from app.domain.wording import TODAY
+from app.services.chat_tools.definitions import (
     GET_CATALOG_EXERCISES,
     GET_ROUTINE_FOR_DAY,
-    MAX_CATALOG_RESULTS,
-    TODAY,
-    WEEKDAYS,
     build_tools,
+)
+from app.services.chat_tools.execution import (
+    MAX_CATALOG_RESULTS,
     call_tool,
     weekday_for,
 )

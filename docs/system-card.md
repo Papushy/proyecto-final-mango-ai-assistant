@@ -33,7 +33,7 @@ Fuente: docs/CONSTITUTION.md, sección «Alcance»; entrevista (2026-12-11); src
 
 Las ocho funciones que el agente puede ejecutar llevan tests: la consulta de la rutina de un día y la del catálogo, y las seis de escritura, que guardan, editan y eliminan rutinas y ejercicios. Los tests cubren que un cambio sin confirmación no llega a la base, que un «no» nunca escribe, el día ocupado, los nombres ambiguos o inexistentes, los argumentos no válidos y una sola escritura por mensaje. El agente no memoriza lo que el usuario cuenta de su cuerpo.
 
-Fuente: docs/CONSTITUTION.md, sección «Principios»; src-server/app/services/tests/test_chat_tools.py, src-server/app/services/tests/test_routine_changes.py, src-server/app/services/tests/test_chat.py y src-server/app/database/model/tests/test_sqlite_training_writer.py
+Fuente: docs/CONSTITUTION.md, sección «Principios»; src-server/app/services/tests/test_chat_tools.py, src-server/app/services/tests/test_routine_apply.py, src-server/app/services/tests/test_routine_confirmation.py, src-server/app/services/tests/test_chat_changes.py, src-server/app/services/tests/test_chat_reply.py, src-server/app/services/tests/test_chat_safety.py y src-server/app/database/model/tests/test_sqlite_training_writer.py
 
 > **Hueco:** No hay métricas ni pruebas de calidad de los consejos. El registro local de trazas no está activo (la fuente es .env.example, que solo trae variables comentadas).
 
@@ -53,7 +53,7 @@ Fuente: docs/CONSTITUTION.md, sección «Principios»; src-server/app/services/t
 
 Consulta la clasificación en [ai-act.md](ai-act.md), la evaluación de impacto en [dpia.md](dpia.md) y el análisis de amenazas en [security.md](security.md).
 
-Fuente: docs/CONSTITUTION.md, sección «Principios»; entrevista (2026-12-11); medición de `POST /chat` en este equipo con una conversación de prueba fija, antes y después de desactivar el razonamiento; medición de `POST /chat` en este equipo con preguntas fijas, tres con el prompt que no pedía brevedad ni trataba el dolor y cuatro con el que ya los trataba, antes de las funciones; medición de `POST /chat` con las funciones, `qwen3.5:9b` y `qwen3.5:4b` (2026-12-16); src_mobile/src/api/chatClient.ts; src-server/app/llm/model/ollama_chat.py; src-server/app/services/chat.py; src-server/app/services/chat_tools.py
+Fuente: docs/CONSTITUTION.md, sección «Principios»; entrevista (2026-12-11); medición de `POST /chat` en este equipo con una conversación de prueba fija, antes y después de desactivar el razonamiento; medición de `POST /chat` en este equipo con preguntas fijas, tres con el prompt que no pedía brevedad ni trataba el dolor y cuatro con el que ya los trataba, antes de las funciones; medición de `POST /chat` con las funciones, `qwen3.5:9b` y `qwen3.5:4b` (2026-12-16); src_mobile/src/api/chatClient.ts; src-server/app/llm/model/ollama_chat.py; src-server/app/services/chat/; src-server/app/services/chat_tools/
 
 > **Hueco:** Faltan por documentar los errores conocidos del modelo elegido.
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { ChatFlow } from "../api/chatClient";
+import type { ChatFlow } from "../shared/chat";
 import {
   FLOW_EXIT_MESSAGE,
   canContinueFlow,

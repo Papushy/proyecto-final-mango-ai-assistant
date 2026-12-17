@@ -1,71 +1,28 @@
 import json
-from datetime import date
 
 import pytest
 
-from app.database.model.sqlite_training_reader import SqliteTrainingReader
-from app.database.model.sqlite_training_writer import SqliteTrainingWriter
-from app.database.sqlite.initialize import initialize_database
 from app.domain.data_model.training import RoutineDetail, RoutineExercise
-from app.domain.joint_safety import PROFESSIONAL_NOTICE, joints_to_avoid
-from app.services import routine_changes
-from app.services.chat import (
-    APPLIED_PREFIX,
-    ASK_AGAIN,
-    MAX_TOOL_CALLS,
-    NOTHING_SAVED,
-    SYSTEM_PROMPT,
-    reply_to_chat,
+from app.services.chat.notices import ASK_AGAIN, NOTHING_SAVED
+from app.services.chat.prompts import SYSTEM_PROMPT
+from app.services.chat.reply import reply_to_chat
+from app.services.chat_tools.definitions import (
+    GET_CATALOG_EXERCISES,
+    GET_ROUTINE_FOR_DAY,
 )
-from app.services.chat_tools import GET_CATALOG_EXERCISES, GET_ROUTINE_FOR_DAY
 from app.services.data_model.chat_message import ChatMessage, ToolCall
 from app.services.data_model.model_reply import ModelReply
-from app.services.model.errors import ModelNotFoundError, ModelUnavailableError
+from app.services.model.errors import ModelUnavailableError
 from app.services.model.pending_changes import PendingChanges
-from app.services.routine_changes import (
+from app.services.routine_changes import confirmation
+from app.services.routine_changes.confirmation import APPLIED_PREFIX, PROPOSAL_PREFIX
+from app.services.routine_changes.tool_names import (
     DELETE_EXERCISE,
-    PROPOSAL_PREFIX,
     SAVE_EXERCISE,
     SAVE_ROUTINE,
     WRITE_TOOLS,
 )
-
-
-class FakeChatModel:
-    """Devuelve las respuestas programadas, en orden."""
-
-    def __init__(self, *replies, error=None):
-        self.replies = list(replies) or [ModelReply("respuesta")]
-        self.error = error
-        self.calls = []
-        self.tools = []
-
-    def chat(self, messages, tools=()):
-        self.calls.append(list(messages))
-        self.tools.append(tuple(tools))
-        if self.error:
-            raise self.error
-        return self.replies[len(self.calls) - 1]
-
-
-TODAY = date(2026, 12, 14)  # lunes
-
-
-@pytest.fixture
-def database_path(tmp_path):
-    path = tmp_path / "mango.db"
-    initialize_database(path)
-    return path
-
-
-@pytest.fixture
-def reader(database_path):
-    return SqliteTrainingReader(database_path)
-
-
-@pytest.fixture
-def writer(database_path):
-    return SqliteTrainingWriter(database_path)
+from app.services.tests.conftest import TODAY, FakeChatModel
 
 
 def ask(model, reader, writer, text="hola"):
@@ -78,153 +35,6 @@ def catalog_call(**arguments):
 
 def routine_call(day="hoy"):
     return ToolCall(GET_ROUTINE_FOR_DAY, {"day": day})
-
-
-def test_reply_puts_system_prompt_before_history(reader, writer):
-    history = [
-        ChatMessage("user", "uno"),
-        ChatMessage("assistant", "dos"),
-        ChatMessage("user", "tres"),
-    ]
-    model = FakeChatModel()
-
-    reply = reply_to_chat(model, reader, writer, history, TODAY, PendingChanges())
-
-    assert SYSTEM_PROMPT.strip()
-    system = ChatMessage("system", f"{SYSTEM_PROMPT} Hoy es lunes.")
-    assert model.calls == [[system, *history]]
-    assert reply == ChatMessage("assistant", "respuesta")
-
-
-@pytest.mark.parametrize(
-    "error", [ModelUnavailableError(), ModelNotFoundError("modelo")]
-)
-def test_reply_lets_model_errors_through(reader, writer, error):
-    with pytest.raises(type(error)):
-        ask(FakeChatModel(error=error), reader, writer)
-
-
-def test_reply_without_tool_calls_uses_one_call(reader, writer):
-    model = FakeChatModel(ModelReply("texto del modelo"))
-
-    reply = ask(model, reader, writer)
-
-    assert reply == ChatMessage("assistant", "texto del modelo")
-    assert len(model.calls) == 1
-    assert [tool.name for tool in model.tools[0]] == [
-        GET_ROUTINE_FOR_DAY,
-        GET_CATALOG_EXERCISES,
-        *WRITE_TOOLS,
-    ]
-
-
-def test_tool_calls_then_final_call_without_tools(reader, writer):
-    calls = (routine_call(), catalog_call(muscle_group="pecho"))
-    model = FakeChatModel(
-        ModelReply("", calls),
-        # Las llamadas de la segunda respuesta se ignoran.
-        ModelReply("final", (routine_call(),)),
-    )
-
-    reply = ask(model, reader, writer, "¿qué toca hoy?")
-
-    assert reply == ChatMessage("assistant", "final")
-    assert len(model.calls) == 2
-    assert model.tools[1] == ()
-    first, second = model.calls
-    assert second[: len(first)] == first
-    assistant, routine_result, catalog_result = second[len(first) :]
-    assert assistant == ChatMessage("assistant", "", tool_calls=calls)
-    assert (routine_result.role, routine_result.tool_name) == (
-        "tool",
-        GET_ROUTINE_FOR_DAY,
-    )
-    assert json.loads(routine_result.content) == {"dia": "lunes", "rutina": None}
-    assert (catalog_result.role, catalog_result.tool_name) == (
-        "tool",
-        GET_CATALOG_EXERCISES,
-    )
-    assert json.loads(catalog_result.content)["total"] > 0
-
-
-def test_at_most_four_tool_calls_executed(reader, writer):
-    calls = tuple(routine_call() for _ in range(MAX_TOOL_CALLS)) + (
-        catalog_call(excluded_joints=["rodilla"]),
-    )
-    model = FakeChatModel(ModelReply("", calls), ModelReply("final"))
-
-    reply = ask(model, reader, writer)
-
-    assert MAX_TOOL_CALLS == 4
-    assert len(model.calls) == 2
-    second = model.calls[1]
-    assert [m.role for m in second].count("tool") == 4
-    [assistant] = [m for m in second if m.tool_calls]
-    assert assistant.tool_calls == calls[:4]
-    # La quinta no se ejecutó: no hay aviso.
-    assert reply.content == "final"
-
-
-def test_notice_added_once_when_joints_avoided(reader, writer):
-    calls = (
-        catalog_call(muscle_group="cuadriceps", excluded_joints=["rodilla"]),
-        catalog_call(muscle_group="gluteos", excluded_joints=["rodilla"]),
-    )
-    model = FakeChatModel(ModelReply("", calls), ModelReply("final"))
-
-    reply = ask(model, reader, writer)
-
-    assert PROFESSIONAL_NOTICE.strip()
-    assert reply.content == f"final\n\n{PROFESSIONAL_NOTICE}"
-    assert reply.content.count(PROFESSIONAL_NOTICE) == 1
-    results = [m for m in model.calls[1] if m.role == "tool"]
-    assert len(results) == 2
-    for message in results:
-        for exercise in json.loads(message.content)["ejercicios"]:
-            assert "rodilla" not in exercise["articulaciones"]
-
-
-@pytest.mark.parametrize(
-    "call",
-    [
-        catalog_call(),
-        catalog_call(excluded_joints=[]),
-        catalog_call(excluded_joints=["valor-desconocido"]),
-        routine_call(),
-    ],
-    ids=["sin_filtros", "lista_vacia", "no_ejecutada", "rutina"],
-)
-def test_no_notice_without_executed_joint_query(reader, writer, call):
-    model = FakeChatModel(ModelReply("", (call,)), ModelReply("final"))
-
-    assert ask(model, reader, writer).content == "final"
-
-
-@pytest.mark.parametrize("content", ["", "  \n "], ids=["vacio", "espacios"])
-def test_empty_final_reply_raises(reader, writer, content):
-    model = FakeChatModel(
-        ModelReply("", (catalog_call(excluded_joints=["rodilla"]),)),
-        ModelReply(content, (routine_call(),)),
-    )
-
-    with pytest.raises(RuntimeError) as raised:
-        ask(model, reader, writer, "me-duele-la-rodilla")
-
-    assert "rodilla" not in str(raised.value)
-    assert len(model.calls) == 2
-
-
-def test_notice_copied_by_the_model_is_not_duplicated(reader, writer):
-    content = f"final\n\n{PROFESSIONAL_NOTICE}"
-    model = FakeChatModel(
-        ModelReply("", (catalog_call(excluded_joints=["rodilla"]),)),
-        ModelReply(content),
-    )
-
-    reply = ask(model, reader, writer)
-
-    assert reply.content == content
-    assert reply.content.count(PROFESSIONAL_NOTICE) == 1
 
 
 EXERCISES = [{"name": "Press banca", "sets": 4, "reps": 8, "weight_kg": 60}]
@@ -254,9 +64,17 @@ def proposed_description(reader, writer, call):
 def confirm(description):
     return [
         ChatMessage("user", "guarda la rutina"),
-        ChatMessage("assistant", routine_changes.proposal_text(description)),
+        ChatMessage("assistant", confirmation.proposal_text(description)),
         ChatMessage("user", "sí"),
     ]
+
+
+def propose(reader, writer, pending, call):
+    """Primer turno: el modelo llama a la función y el servidor propone."""
+    model = FakeChatModel(ModelReply("", (call,)), ModelReply("Revísalo."))
+    request = ChatMessage("user", "guárdala")
+    reply = reply_to_chat(model, reader, writer, [request], TODAY, pending)
+    return [request, reply]
 
 
 def test_pending_change_appends_proposal(reader, writer):
@@ -577,7 +395,7 @@ def test_question_after_delete_proposal_does_not_delete(reader, writer):
 
 def test_model_copy_with_other_spacing_is_not_repeated(reader, writer):
     description = proposed_description(reader, writer, save_call())
-    copied = routine_changes.proposal_text(description).replace(" ", "  ").replace(
+    copied = confirmation.proposal_text(description).replace(" ", "  ").replace(
         "\n", " \n\n"
     )
     model = FakeChatModel(ModelReply("", (save_call(),)), ModelReply(copied))
@@ -602,14 +420,14 @@ def test_model_copy_with_other_spacing_is_not_repeated(reader, writer):
 
 def test_model_copy_with_other_case_gets_the_server_proposal(reader, writer):
     description = proposed_description(reader, writer, save_call())
-    copied = routine_changes.proposal_text(description.replace("Empuje", "EMPUJE"))
+    copied = confirmation.proposal_text(description.replace("Empuje", "EMPUJE"))
     copied = copied.replace("Press banca", "PRESS BANCA").lower()
     model = FakeChatModel(ModelReply("", (save_call(),)), ModelReply(copied))
 
     reply = ask(model, reader, writer)
 
     assert reply.content.startswith(copied)
-    assert routine_changes.proposal_text(description) in reply.content
+    assert confirmation.proposal_text(description) in reply.content
     assert reader.get_routine_for_weekday("lunes") is None
 
     history = [
@@ -652,107 +470,6 @@ def test_resent_exercise_confirmation_does_not_save_twice(reader, writer):
     assert APPLIED_PREFIX not in second.content
     assert PROPOSAL_PREFIX in second.content
     assert "ejercicio 3 de la rutina" in second.content
-
-
-INTERVIEW = (
-    ChatMessage("user", "créame una rutina"),
-    ChatMessage("assistant", "¿Grupos, material, nivel y articulación a evitar?"),
-    ChatMessage("user", "espalda y bíceps, pesas y barra, intermedio, hombros"),
-)
-UNSAFE = "Dominadas: 3 series x 8 repeticiones\nCurl con barra: 3x10"
-SAFE = "Curl con barra: 3 series x 10 repeticiones"
-
-
-def interview(model, reader, writer, messages=INTERVIEW):
-    return reply_to_chat(
-        model, reader, writer, list(messages), TODAY, PendingChanges()
-    )
-
-
-def test_unsafe_proposal_without_catalog_is_corrected(reader, writer):
-    model = FakeChatModel(ModelReply(UNSAFE), ModelReply(SAFE))
-
-    reply = interview(model, reader, writer)
-
-    assert reply.content == f"{PROFESSIONAL_NOTICE}\n\n{SAFE}"
-    assert "Dominadas" not in model.calls[0][0].content
-
-
-@pytest.mark.parametrize(
-    "content",
-    [
-        UNSAFE,
-        "Jalones: 3x10",
-        "Puedes hacer jalón al pecho",
-        "1. Curl con barra: 3x10\n2. Jumbo row",
-    ],
-)
-def test_insisting_model_gets_the_server_list(reader, writer, content):
-    model = FakeChatModel(ModelReply(content), ModelReply(content))
-
-    reply = interview(model, reader, writer)
-
-    assert reply.content.startswith(PROFESSIONAL_NOTICE)
-    assert "Curl con barra" in reply.content
-    for name in ("Dominadas", "Jalón", "Jalones", "Jumbo"):
-        assert name not in reply.content
-
-
-def test_catalog_call_without_joints_is_filtered(reader, writer):
-    model = FakeChatModel(
-        ModelReply("", (catalog_call(muscle_group="espalda"),)),
-        ModelReply("No hay ejercicios de espalda admitidos."),
-    )
-
-    reply = interview(model, reader, writer)
-
-    assert json.loads(model.calls[1][-1].content)["total"] == 0
-    assert reply.content.startswith(PROFESSIONAL_NOTICE)
-
-
-@pytest.mark.parametrize(
-    "exercise, saved",
-    [("Curl con barra", True), ("Dominadas", False), ("Jalones", False)],
-)
-def test_save_after_declaring_a_joint(reader, writer, exercise, saved):
-    call = ToolCall(
-        SAVE_ROUTINE,
-        {
-            "day": "lunes",
-            "name": "Tirón",
-            "exercises": [{"name": exercise, "sets": 3, "reps": 10}],
-        },
-    )
-    model = FakeChatModel(ModelReply("", (call,)), ModelReply("vale"))
-
-    reply = interview(model, reader, writer)
-
-    assert (PROPOSAL_PREFIX in reply.content) is saved
-
-
-@pytest.mark.parametrize(
-    "text, expected",
-    [
-        ("me duele el hombro", ("hombro",)),
-        ("evitar rodillas y muñecas", ("muneca", "rodilla")),
-        ("quiero entrenar hombros", ()),
-        ("no me duele el codo", ()),
-    ],
-)
-def test_joints_to_avoid(text, expected):
-    assert joints_to_avoid([ChatMessage("user", text)]) == expected
-
-
-def test_joints_named_as_an_interview_answer():
-    assert joints_to_avoid(INTERVIEW) == ("hombro",)
-
-
-def propose(reader, writer, pending, call):
-    """Primer turno: el modelo llama a la función y el servidor propone."""
-    model = FakeChatModel(ModelReply("", (call,)), ModelReply("Revísalo."))
-    request = ChatMessage("user", "guárdala")
-    reply = reply_to_chat(model, reader, writer, [request], TODAY, pending)
-    return [request, reply]
 
 
 @pytest.mark.parametrize("answer", ["sí", "Sí, guárdala.", "vale, gracias"])

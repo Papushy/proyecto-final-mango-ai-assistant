@@ -1,0 +1,49 @@
+/* Filas y datos */
+
+.rows {
+  display: grid;
+  gap: var(--s3);
+}
+
+.rows:has(> .routine) {
+  gap: var(--s4);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  min-height: var(--tap);
+}
+
+.exercise__text {
+  flex: 1;
+  display: grid;
+  min-width: 0;
+}
+
+.exercise__name {
+  font-weight: 500;
+}
+
+.figure {
+  font-size: var(--title);
+  white-space: nowrap;
+}
+
+.routine {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s3);
+  padding-bottom: var(--s3);
+}
+
+
+.routine__main {
+  flex: 1;
+  min-width: 0;
+}
+
+.routine__day {
+  font-size: var(--title);
+}

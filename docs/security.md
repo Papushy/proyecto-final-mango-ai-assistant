@@ -41,7 +41,7 @@ Fuente: entrevista (2026-12-11)
 | T-05 | Robo o pérdida del móvil | Rutinas y conversación | Sin mitigación decidida |
 | T-06 | Pérdida de las rutinas | Rutinas | Sin mitigación decidida |
 
-Fuente: docs/CONSTITUTION.md, sección «Principios»; entrevista (2026-12-11); src-server/app/api/chat.py, src-server/app/telemetry/model/posthog_telemetry.py y src-server/app/application.py; src-server/app/services/chat.py, src-server/app/services/chat_tools.py, src-server/app/services/routine_changes.py, src-server/app/database/model/sqlite_training_reader.py y src-server/app/database/model/sqlite_training_writer.py
+Fuente: docs/CONSTITUTION.md, sección «Principios»; entrevista (2026-12-11); src-server/app/api/chat.py, src-server/app/telemetry/model/posthog_telemetry.py y src-server/app/application.py; src-server/app/services/chat/, src-server/app/services/chat_tools/, src-server/app/services/routine_changes/, src-server/app/database/model/sqlite_training_reader.py y src-server/app/database/model/sqlite_training_writer.py
 
 > **Hueco:** T-05 y T-06 no tienen mitigación. T-01, T-02 y T-03 están implementadas en el servidor (agente y REST) y en la app móvil (`src_mobile/`). T-04 y la conexión remota por Tailscale en el servidor siguen sin implementar: el servidor solo escucha en `127.0.0.1` y la app usa una URL base HTTP configurable.
 

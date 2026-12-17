@@ -1,6 +1,6 @@
 import { FormEvent, useState } from "react";
 import { formatApiError } from "../../api/apiError";
-import type { Routine } from "../../api/routinesClient";
+import type { Routine } from "../../shared/routine";
 import { deleteRoutine, editRoutine } from "../../api/routinesClient";
 import { WEEKDAYS, weekdayLabel } from "../../lib/weekdays";
 import { DeleteRoutinePopup } from "../DeleteRoutinePopup";

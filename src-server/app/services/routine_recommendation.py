@@ -122,7 +122,8 @@ def recommend_routine(
         _with_weights(
             _complete(chosen, criteria.objective, groups, fresh, target),
             fresh,
-            criteria.level,
+            # El ajuste de la app manda sobre el nivel del formulario.
+            "principiante" if criteria.beginner else criteria.level,
         ),
         _loads(criteria, messages),
     )

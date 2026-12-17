@@ -158,3 +158,24 @@ def test_loads_only_for_beginners_or_on_request(reader, changes, text, filled):
     assert all((e.sets is not None) == filled for e in exercises)
     assert any(e.weight_kg is not None for e in exercises) == filled
     assert ("orientativos" in result.content) == filled
+
+
+def test_beginner_setting_decides_the_weights(reader):
+    def weights(**changes):
+        result = recommend_routine(
+            FakeChatModel(),
+            reader,
+            [],
+            criteria(include_loads=True, **changes),
+        )
+        return {e.name: e.weight_kg for e in result.routine.exercises}
+
+    by_setting = weights(beginner=True, level="intermedio")
+    regular = weights(level="intermedio")
+
+    assert all(
+        by_setting[name] < regular[name]
+        for name in by_setting.keys() & regular.keys()
+        if regular[name] is not None
+    )
+    assert by_setting.keys() & regular.keys()

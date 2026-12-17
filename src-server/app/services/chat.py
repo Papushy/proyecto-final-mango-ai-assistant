@@ -119,7 +119,8 @@ FALLBACK = (
 READ_OR_DELETE = (GET_ROUTINE_FOR_DAY, DELETE_ROUTINE, DELETE_EXERCISE)
 BEGINNER_PROMPT = (
     "El usuario es principiante: puedes proponer series, repeticiones y peso "
-    "aunque no los pida, y dices que el peso es orientativo."
+    "aunque no los pida, usa el peso de principiante y dices que es "
+    "orientativo."
 )
 _KILOS = re.compile(r"\d\s*(kg|kilo)", re.IGNORECASE)
 NOTHING_SAVED = "No se ha guardado nada."

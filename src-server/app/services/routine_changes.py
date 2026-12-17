@@ -11,6 +11,7 @@ from app.domain.data_model.training import (
     RoutineDetail,
     RoutineExercise,
 )
+from app.domain.load_policy import LOAD_FIELDS, requested_fields
 from app.domain.model.training_reader import TrainingReader
 from app.domain.model.training_writer import TrainingWriter
 from app.domain.routine_rules import MAX_NAME_LENGTH, MAX_ROUTINE_EXERCISES
@@ -80,7 +81,8 @@ _REPLACING = re.compile(
 _ADDING_VALUES = re.compile(
     r"\b(anad|agreg|mete)\w* (\w+ )?(serie|repeticion|rep|kg|kilo|peso)\w*"
 )
-_ADDED_SETS, _ADDED_REPS = 3, 10
+# Cuántos mensajes del usuario cuentan para saber si pidió cifras.
+_LOAD_CONTEXT = 3
 _NUMERIC_ARGUMENTS = ("sets", "reps", "weight_kg", "position")
 _NOT_GIVEN = ("", "none", "null")
 _LOGGER = logging.getLogger(__name__)
@@ -166,8 +168,6 @@ def _as_addition(
             for key, value in arguments.items()
             if key not in ("exercise", "position")
         }
-        added.setdefault("sets", _ADDED_SETS)
-        added.setdefault("reps", _ADDED_REPS)
         # El mismo nombre que ya está en esa posición es un cambio de valores.
         try:
             routine = _locate_routine(routines, arguments, WEEKDAYS[today.weekday()])
@@ -202,6 +202,71 @@ def _as_addition(
         ]
         return ToolCall(SAVE_ROUTINE, {**arguments, "exercises": exercises})
     return call
+
+
+def allowed_fields(
+    messages: Sequence[ChatMessage], beginner: bool = False
+) -> frozenset[str]:
+    """Un «sí» no cuenta: la propuesta y su confirmación admiten lo mismo."""
+    return requested_fields(recent_requests(messages), beginner)
+
+
+def recent_requests(messages: Sequence[ChatMessage]) -> list[str]:
+    return [
+        m.content
+        for m in messages
+        if m.role == "user" and not is_plain_confirmation(m.content)
+    ][-_LOAD_CONTEXT:]
+
+
+def limit_loads(
+    routines: Sequence[RoutineDetail],
+    call: ToolCall,
+    allowed: frozenset[str],
+    lighter: bool = False,
+) -> ToolCall:
+    """Quita de la llamada las cifras que la IA no puede poner.
+
+    Se conservan las que ese ejercicio ya tiene anotadas y, con `lighter`, las
+    que las rebajan.
+    """
+    arguments = call.arguments
+    if call.name not in (SAVE_ROUTINE, SAVE_EXERCISE, EDIT_EXERCISE) or (
+        not isinstance(arguments, Mapping)
+    ):
+        return call
+    stored: dict[str, list[RoutineExercise]] = {}
+    for routine in routines:
+        for exercise in routine.exercises:
+            stored.setdefault(normalize_text(exercise.name), []).append(exercise)
+
+    def limit(item: Any) -> Any:
+        if not isinstance(item, Mapping):
+            return item
+        known = stored.get(normalize_text(str(item.get("name", ""))), [])
+
+        def keep(key: str, value: Any) -> bool:
+            if key not in LOAD_FIELDS or key in allowed:
+                return True
+            number = _as_number(value)
+            saved = [getattr(exercise, key) for exercise in known]
+            if number in saved and number is not None:
+                return True
+            return lighter and isinstance(number, (int, float)) and any(
+                old is not None and number < old for old in saved
+            )
+
+        return {key: value for key, value in item.items() if keep(key, value)}
+
+    if call.name != SAVE_ROUTINE:
+        return ToolCall(call.name, limit(arguments))
+    exercises = arguments.get("exercises")
+    if not isinstance(exercises, (list, tuple)):
+        return call
+    return ToolCall(
+        call.name,
+        {**arguments, "exercises": [limit(item) for item in exercises]},
+    )
 
 
 def proposal_text(description: str) -> str:
@@ -310,11 +375,22 @@ def normalize_change(
         position, current = _locate_exercise(routine, arguments)
         arguments.update(exercise=current.name, position=position)
         if call.name == EDIT_EXERCISE:
-            arguments.setdefault("name", current.name)
-            arguments.setdefault("sets", current.sets)
-            arguments.setdefault("reps", current.reps)
-            arguments.setdefault("weight_kg", current.weight_kg)
+            arguments = _keep_current(arguments, current)
     return ToolCall(call.name, arguments)
+
+
+def _keep_current(
+    arguments: Mapping[str, Any], current: RoutineExercise
+) -> dict[str, Any]:
+    """Completa lo que no se dio. Un ejercicio sustituido empieza vacío."""
+    completed = {"name": current.name, **arguments}
+    name = completed["name"]
+    if isinstance(name, str) and normalize_text(name) == normalize_text(
+        current.name
+    ):
+        for key in LOAD_FIELDS:
+            completed.setdefault(key, getattr(current, key))
+    return completed
 
 
 def _as_number(value: Any) -> Any:
@@ -437,7 +513,7 @@ def _plan_save_exercise(reader, arguments, today_weekday):
 def _plan_edit_exercise(reader, arguments, today_weekday):
     routine = _locate_routine(reader.get_routines(), arguments, today_weekday)
     position, current = _locate_exercise(routine, arguments)
-    exercise = _parse_exercise(arguments)
+    exercise = _parse_exercise(_keep_current(arguments, current))
     description = (
         f"Editar un ejercicio de la rutina «{routine.name}» del "
         f"{day_label(routine.weekday)}"
@@ -603,8 +679,8 @@ def _parse_exercise(arguments: Mapping[str, Any]) -> RoutineExercise:
         raise InvalidChange("weight_kg debe ser nulo o un número no negativo")
     return RoutineExercise(
         _parse_name(arguments, "name"),
-        _parse_positive_int(arguments, "sets"),
-        _parse_positive_int(arguments, "reps"),
+        _optional_positive_int(arguments, "sets"),
+        _optional_positive_int(arguments, "reps"),
         weight,
     )
 

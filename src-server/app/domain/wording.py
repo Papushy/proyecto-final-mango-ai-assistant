@@ -35,9 +35,23 @@ def day_label(weekday: str) -> str:
 
 def describe_exercise(exercise: RoutineExercise) -> str:
     return (
-        f"{exercise.name}: {exercise.sets} series x {exercise.reps} "
-        f"repeticiones, {_describe_weight(exercise.weight_kg)}"
+        f"{exercise.name}: "
+        f"{describe_load(exercise.sets, exercise.reps, exercise.weight_kg)}"
     )
+
+
+def describe_load(
+    sets: int | None, reps: int | None, weight_kg: float | None
+) -> str:
+    """Lo que no está anotado se nombra como vacío."""
+    if sets is None and reps is None:
+        volume = "sin series ni repeticiones"
+    else:
+        volume = (
+            f"{'sin' if sets is None else sets} series x "
+            f"{'sin' if reps is None else reps} repeticiones"
+        )
+    return f"{volume}, {_describe_weight(weight_kg)}"
 
 
 def describe_routine(routine: RoutineDetail) -> str:

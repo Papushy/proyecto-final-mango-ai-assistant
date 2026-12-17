@@ -15,6 +15,8 @@ class RecommendationCriteria:
     injured_muscles: tuple[str, ...] = ()
     injured_joints: tuple[str, ...] = ()
     previous: tuple[str, ...] = ()
+    beginner: bool = False
+    include_loads: bool = False
 
 
 @dataclass(frozen=True)

@@ -61,7 +61,9 @@ def test_keeps_only_admitted_exercises_and_covers_every_group(reader, catalog):
         {"name": "Ejercicio inventado", "sets": 3, "reps": 10},
     )
 
-    result = recommend_routine(model, reader, [], criteria())
+    result = recommend_routine(
+        model, reader, [], criteria(include_loads=True)
+    )
 
     first = result.routine.exercises[0]
     assert (first.name, first.sets, first.reps) == (
@@ -135,3 +137,24 @@ def test_without_admitted_exercises_there_is_no_routine(reader):
     assert result.routine is None
     assert NO_EXERCISES in result.content
     assert model.prompts == []
+
+
+@pytest.mark.parametrize(
+    "changes, text, filled",
+    [
+        ({}, "recomiéndame una rutina", False),
+        ({"beginner": True}, "recomiéndame una rutina", True),
+        ({}, "dame una rutina con series, repeticiones y peso", True),
+    ],
+)
+def test_loads_only_for_beginners_or_on_request(reader, changes, text, filled):
+    messages = [ChatMessage("user", text)]
+
+    result = recommend_routine(
+        FakeChatModel(), reader, messages, criteria(**changes)
+    )
+
+    exercises = result.routine.exercises
+    assert all((e.sets is not None) == filled for e in exercises)
+    assert any(e.weight_kg is not None for e in exercises) == filled
+    assert ("orientativos" in result.content) == filled

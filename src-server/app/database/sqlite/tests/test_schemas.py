@@ -34,8 +34,8 @@ EXERCISES_COLUMNS = [
     ("id", "INTEGER", 0, 1),
     ("rutina_id", "INTEGER", 1, 0),
     ("nombre", "TEXT", 1, 0),
-    ("series", "INTEGER", 1, 0),
-    ("repeticiones", "INTEGER", 1, 0),
+    ("series", "INTEGER", 0, 0),
+    ("repeticiones", "INTEGER", 0, 0),
     ("peso_kg", "REAL", 0, 0),
     ("orden", "INTEGER", 1, 0),
 ]
@@ -116,7 +116,8 @@ def test_create_exercises_adds_ejercicios():
         create_routines(connection)
         create_exercises(connection)
         assert sorted(r[0] for r in connection.execute(TABLES_QUERY)) == ["ejercicios", "rutinas"]
-        assert columns(connection, "ejercicios") == EXERCISES_COLUMNS
+        # El esquema inicial aún obliga; el 008 lo relaja.
+        assert [c[2] for c in columns(connection, "ejercicios")[3:5]] == [1, 1]
     finally:
         connection.close()
 

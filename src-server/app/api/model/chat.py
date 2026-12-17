@@ -70,6 +70,8 @@ class FlowOut(BaseModel):
 class ChatRequest(BaseModel):
     # Consentimiento para enviar métricas de uso de esta petición.
     telemetry_consent: bool = False
+    # Ajuste de la app: la IA puede proponer cifras sin que se pidan.
+    beginner: bool = False
     messages: list[MessageIn] = Field(min_length=1)
     # El flujo abierto. Sin él, el servidor detecta la intención del mensaje.
     flow: FlowIn | None = None
@@ -109,6 +111,9 @@ class ChangeResponse(BaseModel):
 
 class RecommendationRequest(BaseModel):
     telemetry_consent: bool = False
+    beginner: bool = False
+    # Casilla del formulario: el usuario pide series, repeticiones y peso.
+    include_loads: bool = False
     # El historial solo sirve para las articulaciones que ya se mencionaron.
     messages: list[MessageIn] = Field(default_factory=list)
     day: Weekday

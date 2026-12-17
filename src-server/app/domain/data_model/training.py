@@ -15,8 +15,8 @@ WEEKDAYS = (
 @dataclass(frozen=True)
 class RoutineExercise:
     name: str
-    sets: int
-    reps: int
+    sets: int | None
+    reps: int | None
     weight_kg: float | None
 
 

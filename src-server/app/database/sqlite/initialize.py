@@ -12,6 +12,7 @@ SCHEMA_FILES = (
     "consumo_chats/005_create_chat_usage.sql",
     "catalogo_ejercicios/006_expand_exercise_catalog.sql",
     "consumo_chats/007_drop_chat_usage.sql",
+    "ejercicios/008_allow_empty_sets_reps.sql",
 )
 LATEST_VERSION = len(SCHEMA_FILES)
 _UNVERSIONED_TABLES = {"rutinas", "ejercicios"}
@@ -61,6 +62,10 @@ def drop_chat_usage(connection: sqlite3.Connection) -> None:
     _apply_schema(connection, "consumo_chats/007_drop_chat_usage.sql")
 
 
+def allow_empty_sets_reps(connection: sqlite3.Connection) -> None:
+    _apply_schema(connection, "ejercicios/008_allow_empty_sets_reps.sql")
+
+
 def apply_schemas(connection: sqlite3.Connection) -> None:
     create_routines(connection)
     create_exercises(connection)
@@ -69,6 +74,7 @@ def apply_schemas(connection: sqlite3.Connection) -> None:
     create_chat_usage(connection)
     expand_exercise_catalog(connection)
     drop_chat_usage(connection)
+    allow_empty_sets_reps(connection)
     connection.execute(_SET_USER_VERSION.format(version=LATEST_VERSION))
 
 

@@ -31,8 +31,8 @@ def create_exercise(
     *,
     routine_id: int,
     name: str,
-    sets: int,
-    reps: int,
+    sets: int | None,
+    reps: int | None,
     weight_kg: float | None,
     order: int,
 ) -> Exercise:
@@ -57,8 +57,8 @@ def update_exercise(
     *,
     routine_id: int,
     name: str,
-    sets: int,
-    reps: int,
+    sets: int | None,
+    reps: int | None,
     weight_kg: float | None,
     order: int,
 ) -> Exercise | None:

@@ -6,8 +6,8 @@ class Exercise:
     id: int
     routine_id: int
     name: str
-    sets: int
-    reps: int
+    sets: int | None
+    reps: int | None
     weight_kg: float | None
     order: int
 

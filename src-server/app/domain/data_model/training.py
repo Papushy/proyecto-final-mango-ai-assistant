@@ -34,6 +34,7 @@ class CatalogExerciseSummary:
     equipment: str
     level: str
     joints: tuple[str, ...]
+    secondary_muscle_groups: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)

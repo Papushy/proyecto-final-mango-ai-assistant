@@ -63,7 +63,9 @@ CLASSIFY_PROMPT = (
     "Clasificas el último mensaje del usuario de una app de entrenamiento. Si "
     f"pide recomendar, crear, modificar, eliminar o adaptar una rutina, llama a "
     f"{OPEN_FLOW}. Si es una pregunta, una consulta de lo guardado, la respuesta "
-    "a una pregunta del asistente o cualquier otra cosa, responde solo: no"
+    "a una pregunta del asistente o cualquier otra cosa, responde solo: no. "
+    "Pedir un ejercicio o una alternativa a un ejercicio, también por dolor, "
+    "es una pregunta: si el mensaje no habla de una rutina, responde solo: no"
 )
 # Lo anterior solo sirve para deducir el día.
 CONTEXT_MESSAGES = 4

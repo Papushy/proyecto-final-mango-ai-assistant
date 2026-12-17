@@ -39,6 +39,7 @@ src-server/app/
     routine_changes.py    cambios de rutinas con confirmación
     routine_review.py     ajuste temporal y cambios preguntados uno a uno
     routine_recommendation.py  rutina recomendada a partir del formulario
+    exercise_alternatives.py   datos del catálogo para que el modelo recomiende alternativas a un ejercicio
     data_model/           transferencias de la conversación, de las rutinas y de las métricas
     model/                `ChatService` y `RoutineService`, puertos del modelo y de las métricas (`AgentTelemetry`), `RoutineMapping`, `PendingChanges` y excepciones
     tests/

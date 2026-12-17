@@ -5,9 +5,11 @@ from datetime import date
 from app.domain.data_model.training import CatalogExerciseSummary
 from app.domain.joint_safety import (
     PROFESSIONAL_NOTICE,
+    STOP_TRAINING_NOTICE,
     allowed_list,
     joints_in_message,
     joints_to_avoid,
+    pain_again,
     proposes_exercises,
     unsafe_proposal,
 )
@@ -25,6 +27,7 @@ from app.services.chat_tools import (
 from app.services.data_model.chat_flow import ChatFlow
 from app.services.data_model.chat_message import ChatMessage, ToolCall
 from app.services.data_model.model_reply import ToolResult
+from app.services.exercise_alternatives import alternatives_context
 from app.services.model.chat_model import ChatModel
 from app.services.model.pending_changes import PendingChanges
 from app.services.routine_changes import (
@@ -103,13 +106,28 @@ SYSTEM_PROMPT = (
     "Si no hay rutina guardada para hoy y pide adaptar por cansancio, dilo y "
     "ofrece ayuda acorde sin inventar una rutina guardada. Las sensaciones o "
     "el estado físico del día solo orientan la respuesta en esta conversación; "
-    "no los pongas en argumentos de escritura ni en nombres guardados."
+    "no los pongas en argumentos de escritura ni en nombres guardados. "
+    "Si el usuario pide cambiar o sustituir un ejercicio concreto, o una "
+    "alternativa a él, recomienda solo lo que digan sobre ese ejercicio estas "
+    "instrucciones. Si no dicen nada de él, responde que no sabes qué "
+    "ejercicio es y que por eso no puedes recomendarle una alternativa, y "
+    "pídele que lo nombre de otra forma."
 )
 CORRECTION = (
     "Corrige tu respuesta anterior: propone ejercicios que no puedes. Usa solo "
     "ejercicios de la lista de admitidos, con su nombre exacto, y no nombres "
     "ningún otro. Si un grupo muscular pedido no tiene ejercicios admitidos, "
     "dilo."
+)
+STOP_TRAINING_PROMPT = (
+    "El usuario repite que tiene dolor. No propongas ningún ejercicio, "
+    "alternativa ni rutina. Incluye este consejo: «Consejo: Deja de entrenar y "
+    "acude a un médico.»"
+)
+STOP_CORRECTION = (
+    "Corrige tu respuesta anterior: el usuario repite que tiene dolor, así que "
+    "no propongas ningún ejercicio. Aconséjale solo dejar de entrenar y acudir "
+    "a un médico."
 )
 FALLBACK = (
     "Solo puedo proponerte estos ejercicios del catálogo, que no cargan las "
@@ -145,6 +163,7 @@ def reply_to_chat(
         messages[-1].content
     )
     joints = joints_to_avoid(messages)
+    pain = pain_again(messages)
     # Eliminar una rutina se decide con botones: el modelo no interviene.
     if flow is not None and flow.intent == "delete" and flow.day:
         return _with_notice(
@@ -168,8 +187,9 @@ def reply_to_chat(
                     "assistant",
                     f"{APPLIED_PREFIX}\n{result.applied_change}",
                 )
-    # Una respuesta a una propuesta sigue con ella, no abre un flujo.
-    if detect_intent and confirmation is None:
+    # Una respuesta a una propuesta sigue con ella, no abre un flujo. Con el
+    # dolor repetido tampoco: no se propone nada más.
+    if detect_intent and confirmation is None and not pain:
         opened = detect_flow(chat_model, training_reader, messages, today)
         if opened is not None:
             return _with_notice(opened, joints, messages)
@@ -179,9 +199,27 @@ def reply_to_chat(
         system_prompt += f" {BEGINNER_PROMPT}"
     catalog: list[CatalogExerciseSummary] = []
     allowed: list[CatalogExerciseSummary] = []
-    if joints:
+    # Los ejercicios que nombra el usuario se pueden citar sin proponerlos.
+    mentioned: list[CatalogExerciseSummary] = []
+    if pain:
+        catalog = _catalog(training_reader, ())
+        system_prompt += f" {STOP_TRAINING_PROMPT}"
+    elif confirmation is None:
+        context = alternatives_context(
+            training_reader, messages[-1].content, joints
+        )
+        if context is not None:
+            system_prompt += f" {context.prompt}"
+            mentioned = [context.exercise]
+        if joints:
+            catalog = _catalog(training_reader, ())
+            allowed = _catalog(training_reader, joints)
+            if context is not None and context.loaded_option is not None:
+                allowed.append(context.loaded_option)
+    elif joints:
         catalog = _catalog(training_reader, ())
         allowed = _catalog(training_reader, joints)
+    if joints and not pain:
         system_prompt += (
             f" El usuario evita estas articulaciones: {', '.join(joints)}. "
             "Únicos ejercicios admitidos para proponer o guardar:\n"
@@ -266,16 +304,26 @@ def reply_to_chat(
         content = ASK_AGAIN
 
     only_saved = bool(calls) and all(c.name in READ_OR_DELETE for c in calls)
-    if joints and not only_saved and unsafe_proposal(content, allowed, catalog):
+    checked = [e for e in catalog if e not in mentioned]
+    if (
+        (joints or pain)
+        and not only_saved
+        and unsafe_proposal(content, allowed, checked)
+    ):
         content = chat_model.chat(
             [
                 *conversation,
                 ChatMessage("assistant", content),
-                ChatMessage("user", CORRECTION),
+                ChatMessage("user", STOP_CORRECTION if pain else CORRECTION),
             ]
         ).content
-        if not content.strip() or unsafe_proposal(content, allowed, catalog):
-            content = f"{FALLBACK}\n{allowed_list(allowed)}"
+        # Último recurso si el modelo insiste en proponer lo que no puede.
+        if not content.strip() or unsafe_proposal(content, allowed, checked):
+            content = (
+                STOP_TRAINING_NOTICE
+                if pain
+                else f"{FALLBACK}\n{allowed_list(allowed)}"
+            )
 
     # El modelo puede copiar el aviso de una respuesta anterior del historial.
     avoided = any(result.avoids_joints for result in results)

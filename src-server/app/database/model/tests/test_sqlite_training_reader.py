@@ -130,6 +130,7 @@ def test_catalog_filters_by_group_and_equipment(reader):
             "equipment",
             "level",
             "joints",
+            "secondary_muscle_groups",
         }
 
 

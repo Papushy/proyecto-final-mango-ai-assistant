@@ -12,7 +12,7 @@ from app.services.model.errors import (
     ModelNotFoundError,
     ModelTimeoutError,
     ModelUnavailableError,
-    ModelWithoutToolsError,
+    ModelUnauthorizedError,
     RateLimitedError,
 )
 
@@ -73,22 +73,22 @@ def model_errors() -> Iterator[None]:
     except ModelUnavailableError as error:
         raise HTTPException(
             status_code=503,
-            detail="Ollama no está en marcha. Arráncalo y vuelve a intentarlo.",
+            detail="No se puede conectar con Groq. Comprueba la conexión a internet.",
         ) from error
     except ModelNotFoundError as error:
         raise HTTPException(
             status_code=503,
             detail=(
-                f"El modelo {error.model} no está descargado. "
-                "Descárgalo con Ollama y vuelve a intentarlo."
+                f"El modelo {error.model} no está disponible en Groq. "
+                "Revisa MANGO_GROQ_MODEL y vuelve a arrancar el servidor."
             ),
         ) from error
-    except ModelWithoutToolsError as error:
+    except ModelUnauthorizedError as error:
         raise HTTPException(
             status_code=503,
             detail=(
-                f"El modelo {error.model} no admite funciones. "
-                "Usa un modelo que las admita y vuelve a arrancar el servidor."
+                "La clave de Groq falta o no es válida. Revisa "
+                "MANGO_GROQ_API_KEY y vuelve a arrancar el servidor."
             ),
         ) from error
 

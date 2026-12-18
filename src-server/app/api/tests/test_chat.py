@@ -5,7 +5,6 @@ import traceback
 from datetime import date
 
 import httpx
-import ollama
 import pytest
 from fastapi.testclient import TestClient
 from starlette import testclient as starlette_testclient
@@ -13,7 +12,7 @@ from starlette import testclient as starlette_testclient
 from app.application import create_app
 from app.database.dao.exercises import create_exercise
 from app.database.dao.routines import create_routine
-from app.llm.model.ollama_chat import OllamaChatModel
+from app.llm.model.groq_chat import GroqChatModel
 from app.domain.joint_safety import PROFESSIONAL_NOTICE
 from app.services.chat.prompts import SYSTEM_PROMPT
 from app.services.routine_changes.confirmation import APPLIED_PREFIX
@@ -57,28 +56,41 @@ class ScriptedChatModel:
         return self.replies[len(self.calls) - 1]
 
 
-class ScriptedClient:
-    """Cliente de `ollama` doble: un mensaje o un error por llamada."""
+def text_message(content):
+    return {"role": "assistant", "content": content}
+
+
+def tool_message(name, arguments):
+    function = {"name": name, "arguments": json.dumps(arguments)}
+    return {
+        "role": "assistant",
+        "content": "",
+        "tool_calls": [{"function": function}],
+    }
+
+
+class ScriptedClient(httpx.Client):
+    """Cliente HTTP doble: un mensaje o un error por llamada."""
 
     def __init__(self, *steps):
         self.steps = list(steps)
         self.calls = []
+        super().__init__(transport=httpx.MockTransport(self._reply))
 
-    def chat(self, **kwargs):
-        self.calls.append(kwargs)
+    def _reply(self, request):
+        self.calls.append(json.loads(request.content))
         step = self.steps[len(self.calls) - 1]
         if isinstance(step, Exception):
             raise step
-        return ollama.ChatResponse(message=step)
+        if isinstance(step, httpx.Response):
+            return step
+        if isinstance(step, int):
+            return httpx.Response(step, json={"error": "causa interna"})
+        return httpx.Response(200, json={"choices": [{"message": step}]})
 
 
-def tool_message(name, arguments):
-    function = ollama.Message.ToolCall.Function(name=name, arguments=arguments)
-    return ollama.Message(
-        role="assistant",
-        content="",
-        tool_calls=[ollama.Message.ToolCall(function=function)],
-    )
+def groq_model(client, name="m"):
+    return GroqChatModel(name, "clave", client)
 
 
 def tool_client(chat_model, database_path, **kwargs):
@@ -88,22 +100,16 @@ def tool_client(chat_model, database_path, **kwargs):
     return TestClient(app, raise_server_exceptions=False)
 
 
-class FailingClient:
-    def __init__(self, error):
-        self.error = error
+class FixedClient(ScriptedClient):
+    """El mismo paso en todas las llamadas."""
 
-    def chat(self, **kwargs):
-        raise self.error
+    def __init__(self, step):
+        super().__init__()
+        self.step = step
 
-
-class ReplyingClient:
-    def __init__(self, content):
-        self.content = content
-
-    def chat(self, **kwargs):
-        return ollama.ChatResponse(
-            message=ollama.Message(role="assistant", content=self.content)
-        )
+    def _reply(self, request):
+        self.steps.append(self.step)
+        return super()._reply(request)
 
 
 def user(content):
@@ -179,15 +185,15 @@ def test_requests_do_not_share_history(client, model):
     ]
 
 
-def failing_ollama_client(error, database_path):
-    chat_model = OllamaChatModel("modelo-configurado", FailingClient(error))
+def failing_groq_client(error, database_path):
+    chat_model = groq_model(FixedClient(error), "modelo-configurado")
     return TestClient(
         create_app(chat_model=chat_model, database_path=database_path)
     )
 
 
-def test_ollama_down_returns_503(caplog, database_path):
-    client = failing_ollama_client(ConnectionError("sin conexión"), database_path)
+def test_groq_down_returns_503(caplog, database_path):
+    client = failing_groq_client(httpx.ConnectError("sin conexión"), database_path)
 
     with caplog.at_level(logging.DEBUG):
         response = post(client, [user(SECRET_TEXT)])
@@ -200,8 +206,8 @@ def test_ollama_down_returns_503(caplog, database_path):
 
 
 def test_missing_model_returns_503_with_model_name(caplog, database_path):
-    client = failing_ollama_client(
-        ollama.ResponseError("not found", status_code=404), database_path
+    client = failing_groq_client(
+        404, database_path
     )
 
     with caplog.at_level(logging.DEBUG):
@@ -214,25 +220,16 @@ def test_missing_model_returns_503_with_model_name(caplog, database_path):
     assert SECRET_TEXT not in caplog.text
 
 
-def test_model_without_tools_returns_503_with_fixed_detail(caplog, database_path):
-    ollama_text = f"texto-de-ollama does not support tools {SECRET_TEXT}"
-    client = failing_ollama_client(
-        ollama.ResponseError(ollama_text, status_code=400), database_path
-    )
+def test_invalid_key_returns_503(caplog, database_path):
+    client = failing_groq_client(401, database_path)
 
     with caplog.at_level(logging.DEBUG):
         response = post(client, [user(SECRET_TEXT)])
 
     assert response.status_code == 503
-    assert response.json() == {
-        "detail": (
-            "El modelo modelo-configurado no admite funciones. "
-            "Usa un modelo que las admita y vuelve a arrancar el servidor."
-        )
-    }
-    for text in ("texto-de-ollama", "does not support", SECRET_TEXT):
-        assert text not in response.text
-        assert text not in caplog.text
+    assert "MANGO_GROQ_API_KEY" in response.json()["detail"]
+    assert SECRET_TEXT not in response.text
+    assert SECRET_TEXT not in caplog.text
 
 
 def test_message_limit(client, model):
@@ -345,7 +342,7 @@ def test_content_with_surrounding_spaces_is_kept(client, model):
 
 def test_test_client_uses_httpx2():
     assert starlette_testclient.httpx.__name__ == "httpx2"
-    # `httpx` sigue instalado para el adaptador de Ollama.
+    # `httpx` sigue instalado para el adaptador de Groq.
     assert httpx.__name__ == "httpx"
 
 
@@ -363,9 +360,9 @@ def test_extra_fields_are_not_sent_to_model(client, model):
 
 
 def test_unexpected_model_error_returns_500(caplog, database_path):
-    error = ollama.ResponseError("causa interna", status_code=500)
+    error = 400
     app = create_app(
-        chat_model=OllamaChatModel("m", FailingClient(error)),
+        chat_model=groq_model(FixedClient(error)),
         database_path=database_path,
     )
 
@@ -382,7 +379,7 @@ def test_unexpected_model_error_returns_500(caplog, database_path):
     # La excepción llega al servidor (que la registra) sin los mensajes.
     with pytest.raises(RuntimeError) as raised:
         post(TestClient(app), [user(SECRET_TEXT)])
-    assert str(raised.value) == "Ollama respondió 500"
+    assert str(raised.value) == "Groq respondió 400"
 
 
 @pytest.mark.parametrize(
@@ -392,19 +389,19 @@ def test_unexpected_model_error_returns_500(caplog, database_path):
 )
 def test_connection_cut_returns_503(caplog, error, database_path):
     stopped = post(
-        failing_ollama_client(ConnectionError("sin conexión"), database_path),
+        failing_groq_client(httpx.ConnectError("sin conexión"), database_path),
         [user("hola")],
     )
 
     with caplog.at_level(logging.DEBUG):
         response = post(
-            failing_ollama_client(error, database_path), [user(SECRET_TEXT)]
+            failing_groq_client(error, database_path), [user(SECRET_TEXT)]
         )
 
     assert response.status_code == 503
     assert set(response.json()) == {"detail"}
     assert response.json()["detail"].strip()
-    # El mismo `detail` que con Ollama parado.
+    # El mismo `detail` que sin conexión con Groq.
     assert response.json() == stopped.json()
     assert SECRET_TEXT not in response.text
     assert SECRET_TEXT not in caplog.text
@@ -415,7 +412,7 @@ def test_connection_cut_returns_503(caplog, error, database_path):
 )
 def test_empty_model_reply_returns_500(caplog, content, database_path):
     app = create_app(
-        chat_model=OllamaChatModel("m", ReplyingClient(content)),
+        chat_model=groq_model(FixedClient(text_message(content))),
         database_path=database_path,
     )
 
@@ -476,9 +473,9 @@ def test_tool_arguments_not_in_response_or_logs(database_path, caplog):
             GET_CATALOG_EXERCISES,
             {"muscle_group": "cuadriceps", "excluded_joints": ["rodilla"]},
         ),
-        ollama.Message(role="assistant", content="final"),
+        text_message("final"),
     )
-    test_client = tool_client(OllamaChatModel("m", client), database_path)
+    test_client = tool_client(groq_model(client), database_path)
 
     with caplog.at_level(logging.DEBUG):
         response = post(test_client, [user(SECRET_TEXT)])
@@ -569,15 +566,15 @@ def test_database_error_returns_500(tmp_path, caplog, content):
 
 @pytest.mark.parametrize(
     "error",
-    [ConnectionError("sin conexión"), ollama.ResponseError("no", 404)],
+    [httpx.ConnectError("sin conexión"), 404],
     ids=["parado", "sin_modelo"],
 )
-def test_ollama_error_on_second_call_returns_503(database_path, caplog, error):
+def test_groq_error_on_second_call_returns_503(database_path, caplog, error):
     client = ScriptedClient(
         tool_message(GET_CATALOG_EXERCISES, {"excluded_joints": ["rodilla"]}),
         error,
     )
-    test_client = tool_client(OllamaChatModel("m", client), database_path)
+    test_client = tool_client(groq_model(client), database_path)
 
     with caplog.at_level(logging.DEBUG):
         response = post(test_client, [user(SECRET_TEXT)])
@@ -589,20 +586,20 @@ def test_ollama_error_on_second_call_returns_503(database_path, caplog, error):
     assert "rodilla" not in caplog.text
 
 
-def test_ollama_500_in_a_tool_turn_keeps_its_text_out_of_logs(
+def test_groq_400_in_a_tool_turn_keeps_its_text_out_of_logs(
     database_path, caplog
 ):
-    ollama_text = "salida-del-modelo-con-rodilla"
+    groq_text = "salida-del-modelo-con-rodilla"
 
     def failing_client(**kwargs):
         client = ScriptedClient(
             tool_message(
                 GET_CATALOG_EXERCISES, {"excluded_joints": ["rodilla"]}
             ),
-            ollama.ResponseError(ollama_text, status_code=500),
+            httpx.Response(400, json={"error": groq_text}),
         )
         app = create_app(
-            chat_model=OllamaChatModel("m", client),
+            chat_model=groq_model(client),
             database_path=database_path,
         )
         return TestClient(app, **kwargs), client
@@ -613,7 +610,7 @@ def test_ollama_500_in_a_tool_turn_keeps_its_text_out_of_logs(
 
     assert response.status_code == 500
     assert len(client.calls) == 2
-    for text in (ollama_text, SECRET_TEXT, "rodilla"):
+    for text in (groq_text, SECRET_TEXT, "rodilla"):
         assert text not in response.text
         assert text not in caplog.text
 
@@ -622,9 +619,9 @@ def test_ollama_500_in_a_tool_turn_keeps_its_text_out_of_logs(
     with pytest.raises(RuntimeError) as raised:
         post(raising, [user(SECRET_TEXT)])
     trace = "".join(traceback.format_exception(raised.value))
-    assert "Ollama respondió 500" in trace
-    assert "ResponseError" not in trace
-    for text in (ollama_text, SECRET_TEXT):
+    assert "Groq respondió 400" in trace
+    assert "HTTPStatusError" not in trace
+    for text in (groq_text, SECRET_TEXT):
         assert text not in trace
 
 
@@ -692,17 +689,17 @@ def seed_monday_routine(database_path):
 def tool_names_from_steps(*steps):
     names = []
     for step in steps:
-        if isinstance(step, Exception) or not getattr(step, "tool_calls", None):
+        if not (isinstance(step, dict) and step.get("tool_calls")):
             continue
-        for tool_call in step.tool_calls:
-            names.append(tool_call.function.name)
+        for tool_call in step["tool_calls"]:
+            names.append(tool_call["function"]["name"])
     return names
 
 
 def scripted_chat(database_path, *steps, **kwargs):
     client = ScriptedClient(*steps)
     app = create_app(
-        chat_model=OllamaChatModel("m", client),
+        chat_model=groq_model(client),
         database_path=database_path,
         today=lambda: MONDAY,
         **kwargs,
@@ -716,7 +713,7 @@ def proposed_text(response):
 
 def test_routine_saved_only_after_confirmation(database_path):
     save = tool_message("save_routine", ROUTINE_ARGUMENTS)
-    final = ollama.Message(role="assistant", content="Aquí tienes la rutina.")
+    final = text_message("Aquí tienes la rutina.")
     client, _ = scripted_chat(database_path, save, final, save, final)
 
     first = post(client, [user("hazme una rutina para el jueves con series, reps y peso")])
@@ -746,7 +743,7 @@ def test_routine_saved_only_after_confirmation(database_path):
 
 def test_rejection_keeps_the_database_unchanged(database_path):
     save = tool_message("save_routine", ROUTINE_ARGUMENTS)
-    final = ollama.Message(role="assistant", content="Vale.")
+    final = text_message("Vale.")
     client, _ = scripted_chat(database_path, save, final, save, final)
     content = proposed_text(post(client, [user("rutina para el jueves")]))
 
@@ -761,7 +758,7 @@ def test_rejection_keeps_the_database_unchanged(database_path):
 
 
 def test_interview_before_catalog_when_preferences_missing(database_path):
-    interview = ollama.Message(
+    interview = dict(
         role="assistant",
         content=(
             "¿Cuál es tu objetivo, qué material tienes, tu nivel y qué grupos "
@@ -785,7 +782,7 @@ def test_preferences_in_thread_allow_catalog_without_save(database_path):
     catalog = tool_message(
         GET_CATALOG_EXERCISES, {"muscle_group": "pecho", "level": "intermedio"}
     )
-    proposal = ollama.Message(
+    proposal = dict(
         role="assistant",
         content="Press banca 4 series de 8 repeticiones con 40 kg.",
     )
@@ -809,7 +806,7 @@ def test_daily_adaptation_keeps_the_database_unchanged(database_path):
     seed_monday_routine(database_path)
     steps = (
         tool_message(GET_ROUTINE_FOR_DAY, {"day": "hoy"}),
-        ollama.Message(
+        dict(
             role="assistant",
             content="Hoy haz Sentadilla con 2 series de 6 repeticiones a 60 kg.",
         ),
@@ -845,7 +842,7 @@ def test_daily_adaptation_keeps_the_database_unchanged(database_path):
 def test_adaptation_without_saved_routine_does_not_write(database_path):
     steps = (
         tool_message(GET_ROUTINE_FOR_DAY, {"day": "hoy"}),
-        ollama.Message(
+        dict(
             role="assistant",
             content=(
                 "No tienes rutina guardada para hoy; puedo recomendarte una "
@@ -871,11 +868,11 @@ def test_adaptation_without_saved_routine_does_not_write(database_path):
 def test_permanent_adaptation_saved_after_confirmation(database_path):
     seed_monday_routine(database_path)
     routine = tool_message(GET_ROUTINE_FOR_DAY, {"day": "hoy"})
-    adapt = ollama.Message(
+    adapt = dict(
         role="assistant", content="Hoy baja Sentadilla a 2 series de 6 a 60 kg."
     )
     edit = tool_message("edit_exercise", SOFTER_EDIT)
-    final = ollama.Message(role="assistant", content="Queda aplicado.")
+    final = text_message("Queda aplicado.")
     client, _ = scripted_chat(
         database_path,
         routine,
@@ -920,7 +917,7 @@ def test_permanent_adaptation_saved_after_confirmation(database_path):
 def test_permanent_adaptation_without_confirmation_keeps_routine(database_path):
     seed_monday_routine(database_path)
     edit = tool_message("edit_exercise", SOFTER_EDIT)
-    final = ollama.Message(role="assistant", content="Te lo propongo.")
+    final = text_message("Te lo propongo.")
     client, _ = scripted_chat(database_path, edit, final, edit, final)
     content = proposed_text(
         post(client, [user("deja fijo en la rutina bajar las series de hoy")])
@@ -943,7 +940,7 @@ def test_permanent_adaptation_without_confirmation_keeps_routine(database_path):
 def test_question_after_permanent_proposal_does_not_save(database_path):
     seed_monday_routine(database_path)
     edit = tool_message("edit_exercise", SOFTER_EDIT)
-    final = ollama.Message(role="assistant", content="Te lo propongo.")
+    final = text_message("Te lo propongo.")
     client, _ = scripted_chat(database_path, edit, final, edit, final)
     content = proposed_text(
         post(client, [user("quiero dejar fijo el cambio de series de hoy")])
@@ -966,11 +963,11 @@ def test_question_after_permanent_proposal_does_not_save(database_path):
 def test_recommendation_saved_after_confirmation(database_path):
     catalog = tool_message(GET_CATALOG_EXERCISES, {"muscle_group": "pecho"})
     save = tool_message("save_routine", ROUTINE_ARGUMENTS)
-    final = ollama.Message(role="assistant", content="Listo.")
+    final = text_message("Listo.")
     client, _ = scripted_chat(
         database_path,
         catalog,
-        ollama.Message(role="assistant", content="Te recomiendo Sentadilla."),
+        text_message("Te recomiendo Sentadilla."),
         save,
         final,
         save,
@@ -1017,7 +1014,7 @@ def test_taken_day_asks_instead_of_proposing(database_path):
     client, scripted = scripted_chat(
         database_path,
         tool_message("save_routine", ROUTINE_ARGUMENTS),
-        ollama.Message(role="assistant", content="¿La reemplazo?"),
+        text_message("¿La reemplazo?"),
     )
 
     response = post(client, [user("rutina para el jueves")])
@@ -1037,7 +1034,7 @@ def test_replace_flow_through_the_api(database_path):
     finally:
         connection.close()
     replace = tool_message("save_routine", {**ROUTINE_ARGUMENTS, "replace": True})
-    final = ollama.Message(role="assistant", content="Hecho.")
+    final = text_message("Hecho.")
     client, _ = scripted_chat(database_path, replace, final, replace, final)
     content = proposed_text(post(client, [user("reemplázala")]))
     assert "Vieja" in content
@@ -1052,7 +1049,7 @@ def test_write_arguments_not_in_response_or_logs(database_path, caplog):
     client, _ = scripted_chat(
         database_path,
         tool_message("save_routine", invalid),
-        ollama.Message(role="assistant", content="final"),
+        text_message("final"),
     )
 
     with caplog.at_level(logging.DEBUG):
@@ -1069,7 +1066,7 @@ def test_write_arguments_not_in_response_or_logs(database_path, caplog):
 
 def test_saved_change_is_logged_without_values(database_path, caplog):
     save = tool_message("save_routine", ROUTINE_ARGUMENTS)
-    final = ollama.Message(role="assistant", content="Listo.")
+    final = text_message("Listo.")
     client, _ = scripted_chat(database_path, save, final, save, final)
     content = proposed_text(post(client, [user("rutina")]))
 
@@ -1096,11 +1093,11 @@ def test_write_to_a_locked_database_returns_500_without_text(
     database_path, caplog
 ):
     save = tool_message("save_routine", ROUTINE_ARGUMENTS)
-    final = ollama.Message(role="assistant", content="Listo.")
+    final = text_message("Listo.")
     client, _ = scripted_chat(database_path, save, final, save, final)
     content = proposed_text(post(client, [user(NEUTRAL_SECRET)]))
     app = create_app(
-        chat_model=OllamaChatModel("m", ScriptedClient(save, final)),
+        chat_model=groq_model(ScriptedClient(save, final)),
         database_path=database_path,
         today=lambda: MONDAY,
     )
@@ -1135,7 +1132,7 @@ def test_saved_change_reaches_stderr_without_values(
     database_path, app_logger, capsys
 ):
     save = tool_message("save_routine", ROUTINE_ARGUMENTS)
-    final = ollama.Message(role="assistant", content="Listo.")
+    final = text_message("Listo.")
     client, _ = scripted_chat(database_path, save, final, save, final)
     content = proposed_text(post(client, [user("rutina")]))
     capsys.readouterr()

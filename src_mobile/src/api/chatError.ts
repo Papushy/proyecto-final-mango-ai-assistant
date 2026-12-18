@@ -53,7 +53,7 @@ export function userMessageFromChatHttpStatus(
       code,
       userMessage:
         detail ??
-        "El servidor o el modelo no están disponibles. Comprueba Ollama y el backend Mango.",
+        "El servidor o el modelo no están disponibles. Comprueba el backend Mango y tu conexión a internet.",
     };
   }
 

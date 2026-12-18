@@ -2,7 +2,7 @@ import httpx
 from fastapi.testclient import TestClient
 
 from app.application import create_app
-from app.llm.model.ollama_chat import OllamaChatModel
+from app.llm.model.groq_chat import GroqChatModel
 from app.services.data_model.model_reply import ModelReply
 from app.services.model.rate_limiter import RateLimiter
 
@@ -76,10 +76,10 @@ def test_requests_are_allowed_again_after_a_minute():
 
 def test_slow_model_returns_504(database_path):
     class SlowClient:
-        def chat(self, **_):
+        def post(self, *_, **__):
             raise httpx.ReadTimeout("tarde")
 
-    model = OllamaChatModel("un-modelo", SlowClient())
+    model = GroqChatModel("un-modelo", "clave", SlowClient())
     client = TestClient(create_app(model, database_path))
 
     assert client.post("/chat", json=body()).status_code == 504

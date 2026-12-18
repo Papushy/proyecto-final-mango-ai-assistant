@@ -17,7 +17,7 @@ from app.services.model.errors import (
     ModelNotFoundError,
     ModelTimeoutError,
     ModelUnavailableError,
-    ModelWithoutToolsError,
+    ModelUnauthorizedError,
     RateLimitedError,
 )
 from app.services.model.pending_changes import PendingChanges
@@ -29,7 +29,7 @@ from app.services.routine_review.steps import NOT_APPLIED, decide_change
 _ERROR_CODES = {
     ModelUnavailableError: "model_unavailable",
     ModelNotFoundError: "model_not_found",
-    ModelWithoutToolsError: "model_without_tools",
+    ModelUnauthorizedError: "model_unauthorized",
     ModelTimeoutError: "model_timeout",
     RateLimitedError: "rate_limited",
 }

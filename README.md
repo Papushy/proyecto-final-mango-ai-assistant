@@ -1,15 +1,15 @@
 # Mango AI Assistant
 
-Asistente de IA móvil que guarda, edita, elimina y consulta rutinas de entrenamiento por conversación. La app Tauri 2 corre en el móvil; el servidor, la base de datos y el modelo de IA corren en tu ordenador.
+Asistente de IA móvil que guarda, edita, elimina y consulta rutinas de entrenamiento por conversación. La app Tauri 2 corre en el móvil; el servidor y la base de datos corren en tu ordenador, y el modelo de IA en la nube de [Groq](https://groq.com). La conversación y los datos de rutinas que usa el agente salen a Groq.
 
-> **Estado:** funcionan el servidor (chat con Ollama, REST de rutinas y métricas con consentimiento) y la app Android (chat y pantallas de rutinas). La conexión remota por Tailscale aún no está implementada en el servidor.
+> **Estado:** funcionan el servidor (chat con Groq, REST de rutinas y métricas con consentimiento) y la app Android (chat y pantallas de rutinas). La conexión remota por Tailscale aún no está implementada en el servidor.
 
 ## Requisitos
 
 - [Node.js](https://nodejs.org) 24 o superior y [Rust](https://www.rust-lang.org/tools/install), para la app Tauri 2.
 - [Android Studio](https://developer.android.com/studio) con el SDK de Android, para compilar la app móvil.
 - [Python](https://www.python.org/downloads/) 3.12 o superior, para el servidor local con FastAPI y SQLite.
-- [Ollama](https://ollama.com/download) con un modelo que admita tool calling, para el agente de IA.
+- Una clave de [Groq](https://console.groq.com/keys) y conexión a internet, para el agente de IA.
 - [Docker](https://docs.docker.com/get-started/get-docker/), opcional, para ejecutar el servidor en un contenedor.
 - [Tailscale](https://tailscale.com/download) en el ordenador y en el móvil, para conectarlos fuera de casa.
 
@@ -27,10 +27,9 @@ python -m venv .venv
 
 En Linux y macOS, el intérprete es `.venv/bin/python`.
 
-Descarga el modelo por defecto y arranca el servidor con Ollama en marcha:
+Copia `.env.example` como `.env` en la raíz, pon tu clave en `MANGO_GROQ_API_KEY` y arranca el servidor:
 
 ```sh
-ollama pull qwen3.5:4b
 .venv/Scripts/python -m uvicorn main:app
 ```
 
@@ -38,19 +37,19 @@ El servidor escucha en `http://127.0.0.1:8000`, solo para el propio ordenador. A
 
 #### Con Docker
 
-Alternativa al entorno de Python. Ollama sigue en el ordenador, fuera de Docker. Desde `src-server/`:
+Alternativa al entorno de Python. Desde `src-server/`:
 
 ```sh
 # Despliegue: se reinicia solo si falla
-docker compose up -d --build
+docker compose --env-file ../.env up -d --build
 docker compose down
 
 # Desarrollo: recoge los cambios de app/ sin reconstruir la imagen
-docker compose -f compose.yaml -f compose.dev.yaml up --build
+docker compose --env-file ../.env -f compose.yaml -f compose.dev.yaml up --build
 docker compose -f compose.yaml -f compose.dev.yaml run --rm --no-deps server python -m pytest -q
 ```
 
-Usa el mismo puerto que `uvicorn`: arranca un modo cada vez. Cada modo guarda su base en un volumen (`mango_data` y `mango-dev_data`), distinto del `mango.db` sin Docker; `docker compose down -v` lo borra con todas las rutinas. En Linux, Ollama tiene que escuchar también en la interfaz de Docker (`OLLAMA_HOST`), sin abrirlo a la red; este caso no está probado.
+Usa el mismo puerto que `uvicorn`: arranca un modo cada vez. Cada modo guarda su base en un volumen (`mango_data` y `mango-dev_data`), distinto del `mango.db` sin Docker; `docker compose down -v` lo borra con todas las rutinas.
 
 ### 2. App móvil
 
@@ -74,14 +73,14 @@ Inicia sesión con Tailscale en el ordenador y en el móvil, y apunta la app a l
 
 | Variable | Por defecto | Para qué |
 | --- | --- | --- |
-| `MANGO_OLLAMA_MODEL` | `qwen3.5:4b` | Modelo de Ollama. Tiene que estar descargado y admitir funciones. |
-| `MANGO_OLLAMA_HOST` | `http://127.0.0.1:11434` | Dirección de Ollama. Solo `http` en `127.0.0.1`, `localhost`, `[::1]` o `host.docker.internal`. |
+| `MANGO_GROQ_API_KEY` | vacía | Clave de Groq. Sin ella el chat responde 503. |
+| `MANGO_GROQ_MODEL` | `openai/gpt-oss-20b` | Modelo de Groq. Tiene que admitir funciones. |
 | `MANGO_POSTHOG_KEY` | vacía | Activa las métricas de uso; sin clave no se envía nada. |
 | `MANGO_POSTHOG_HOST` | `https://eu.i.posthog.com` | Servidor de PostHog en la UE (también `https://eu.posthog.com`). |
 
-Las dos variables de Ollama se leen del entorno del proceso que arranca `uvicorn`, no del `.env`. Las de PostHog se leen del `.env`; con Docker, añade `--env-file ../.env` a `docker compose`.
+Todas se leen del `.env`; una variable del entorno tiene prioridad. Con Docker, añade `--env-file ../.env` a `docker compose`.
 
-> **Aviso:** con un modelo de nube, la conversación saldría del ordenador. El servidor no arranca si `MANGO_OLLAMA_MODEL` acaba en `:cloud` o `-cloud`; para cubrir otros nombres, arranca Ollama con `OLLAMA_NO_CLOUD=1`.
+El nivel gratuito de Groq limita las peticiones y los tokens por minuto y por día, y cada mensaje del chat hace varias llamadas: consulta tus [límites](https://console.groq.com/settings/limits).
 
 Para usar el asistente, consulta [`docs/USAGE.md`](docs/USAGE.md).
 
@@ -90,11 +89,11 @@ Para usar el asistente, consulta [`docs/USAGE.md`](docs/USAGE.md).
 | Síntoma | Qué hacer |
 | --- | --- |
 | La app no conecta con el servidor | Comprueba que el servidor está arrancado y que Tailscale está activo en el ordenador y en el móvil. |
-| El servidor no arranca: no se admiten modelos de nube | Pon en `MANGO_OLLAMA_MODEL` un modelo local descargado, o quita la variable. |
 | El servidor no arranca: no reconoce la base de datos | Haz copia de `mango.db` y crea una base nueva, o restaura una copia compatible. |
-| `/chat` responde 503: Ollama no está en marcha | Arranca Ollama y vuelve a intentarlo. |
-| `/chat` responde 503: el modelo no está descargado | Descárgalo con `ollama pull`, o pon en `MANGO_OLLAMA_MODEL` uno ya descargado. |
-| `/chat` responde 503: el modelo no admite funciones | Usa un modelo local con tool calling, o quita la variable para usar `qwen3.5:4b`. |
+| `/chat` responde 503: no se puede conectar con Groq | Comprueba la conexión a internet. |
+| `/chat` responde 503: la clave falta o no es válida | Revisa `MANGO_GROQ_API_KEY` y reinicia el servidor. |
+| `/chat` responde 503: el modelo no está disponible | Quita `MANGO_GROQ_MODEL` o pon un modelo vigente. |
+| `/chat` responde 429 | Has llegado a un límite de Groq. Espera y vuelve a intentarlo. |
 
 El resto de códigos de `/chat` está en [`docs/USAGE.md`](docs/USAGE.md#post-chat).
 

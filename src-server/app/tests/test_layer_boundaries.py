@@ -8,19 +8,19 @@ APP = Path(__file__).resolve().parents[1]
 FORBIDDEN = {
     "domain": (
         "app.api", "app.services", "app.database", "app.llm", "app.telemetry",
-        "fastapi", "pydantic", "ollama", "sqlite3", "posthog",
+        "fastapi", "pydantic", "httpx", "sqlite3", "posthog",
     ),
     "services": (
         "app.api", "app.database", "app.llm", "app.telemetry",
-        "fastapi", "ollama", "sqlite3", "posthog",
+        "fastapi", "httpx", "sqlite3", "posthog",
     ),
     "api": (
         "app.domain", "app.database", "app.llm", "app.telemetry",
-        "ollama", "sqlite3", "posthog",
+        "httpx", "sqlite3", "posthog",
     ),
-    "database": ("app.api", "app.telemetry", "fastapi", "ollama", "posthog"),
+    "database": ("app.api", "app.telemetry", "fastapi", "httpx", "posthog"),
     "llm": ("app.api", "app.database", "app.telemetry", "fastapi", "sqlite3", "posthog"),
-    "telemetry": ("app.api", "app.database", "app.llm", "fastapi", "ollama", "sqlite3"),
+    "telemetry": ("app.api", "app.database", "app.llm", "fastapi", "httpx", "sqlite3"),
 }
 
 

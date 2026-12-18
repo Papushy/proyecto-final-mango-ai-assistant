@@ -11,8 +11,8 @@ __all__ = [
     "ExerciseNotFoundError",
     "ModelNotFoundError",
     "ModelTimeoutError",
+    "ModelUnauthorizedError",
     "ModelUnavailableError",
-    "ModelWithoutToolsError",
     "RateLimitedError",
     "RoutineDayTakenError",
     "RoutineFullError",
@@ -25,19 +25,15 @@ class ModelUnavailableError(Exception):
 
 
 class ModelNotFoundError(Exception):
-    """El modelo no está descargado."""
+    """El modelo no está disponible."""
 
     def __init__(self, model: str) -> None:
         super().__init__(model)
         self.model = model
 
 
-class ModelWithoutToolsError(Exception):
-    """El modelo no admite funciones."""
-
-    def __init__(self, model: str) -> None:
-        super().__init__(model)
-        self.model = model
+class ModelUnauthorizedError(Exception):
+    """Falta la clave del modelo o no es válida."""
 
 
 class ModelTimeoutError(Exception):

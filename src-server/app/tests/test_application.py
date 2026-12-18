@@ -20,121 +20,36 @@ from app.services.model.errors import RoutineNotFoundError
 @pytest.mark.parametrize(
     "environ, expected",
     [
-        ({}, "qwen3.5:4b"),
-        ({"MANGO_OLLAMA_MODEL": ""}, "qwen3.5:4b"),
-        ({"MANGO_OLLAMA_MODEL": "   "}, "qwen3.5:4b"),
-        ({"MANGO_OLLAMA_MODEL": "otro:1b"}, "otro:1b"),
-        ({"MANGO_OLLAMA_MODEL": "  otro:1b  "}, "otro:1b"),
-        ({"MANGO_OLLAMA_MODEL": "cloud-coder:1b"}, "cloud-coder:1b"),
+        ({}, "openai/gpt-oss-20b"),
+        ({"MANGO_GROQ_MODEL": "   "}, "openai/gpt-oss-20b"),
+        ({"MANGO_GROQ_MODEL": "  otro  "}, "otro"),
     ],
-    ids=[
-        "falta",
-        "vacia",
-        "solo_espacios",
-        "con_valor",
-        "con_espacios",
-        "local_con_cloud",
-    ],
+    ids=["falta", "solo_espacios", "con_espacios"],
 )
 def test_model_from_environment(environ, expected):
     assert application.model_from_environment(environ) == expected
 
 
-def test_app_uses_local_ollama_and_ignores_environment_proxy(monkeypatch):
-    created = []
-    monkeypatch.setattr(
-        application.ollama,
-        "Client",
-        lambda **kwargs: created.append(kwargs) or object(),
-    )
-    monkeypatch.delenv("MANGO_OLLAMA_HOST", raising=False)
-    monkeypatch.setenv("OLLAMA_HOST", "http://otra-maquina:11434")
-    monkeypatch.setenv("HTTP_PROXY", "http://proxy.invalid:8080")
-    monkeypatch.setenv("ALL_PROXY", "http://proxy.invalid:8080")
-    monkeypatch.setenv("MANGO_OLLAMA_MODEL", "otro:1b")
+def test_app_reads_groq_settings_from_env_file(monkeypatch, tmp_path):
+    env_file = tmp_path / ".env"
+    env_file.write_text("MANGO_GROQ_API_KEY=clave\nMANGO_GROQ_MODEL=otro\n")
+    monkeypatch.setattr(application, "ENV_FILE", env_file)
+    monkeypatch.delenv("MANGO_GROQ_API_KEY", raising=False)
+    monkeypatch.delenv("MANGO_GROQ_MODEL", raising=False)
 
     app = application.create_app()
 
-    assert created == [{"host": "http://127.0.0.1:11434", "trust_env": False, "timeout": 180}]
-    assert app.state.chat_model.model == "otro:1b"
+    assert app.state.chat_model.model == "otro"
+    assert app.state.chat_model._api_key == "clave"
 
 
-@pytest.mark.parametrize(
-    "value, expected",
-    [
-        ("", "http://127.0.0.1:11434"),
-        ("   ", "http://127.0.0.1:11434"),
-        ("http://localhost:11434", "http://localhost:11434"),
-        ("http://[::1]:11434", "http://[::1]:11434"),
-        (" http://host.docker.internal:11434 ", "http://host.docker.internal:11434"),
-    ],
-)
-def test_ollama_host_from_environment(value, expected):
-    environ = {"MANGO_OLLAMA_HOST": value}
+def test_app_starts_without_key_and_warns(monkeypatch, tmp_path, caplog):
+    monkeypatch.setattr(application, "ENV_FILE", tmp_path / ".env")
+    monkeypatch.delenv("MANGO_GROQ_API_KEY", raising=False)
 
-    assert application.ollama_host_from_environment(environ) == expected
+    application.create_app()
 
-
-@pytest.mark.parametrize(
-    "value",
-    [
-        "http://otra-maquina:11434",
-        "http://192.168.1.10:11434",
-        "https://ollama.com:443",
-        "http://127.0.0.1.example.com:11434",
-        "http://localhost@example.com:11434",
-        "http://localhost:11434@example.com",
-        "http://localhost:11434/api",
-        "http://localhost",
-        "localhost:11434",
-    ],
-)
-def test_create_app_refuses_remote_ollama(monkeypatch, value):
-    monkeypatch.delenv("MANGO_OLLAMA_MODEL", raising=False)
-    monkeypatch.setenv("MANGO_OLLAMA_HOST", value)
-
-    with pytest.raises(ValueError) as raised:
-        application.create_app()
-
-    assert "MANGO_OLLAMA_HOST" in str(raised.value)
-
-
-@pytest.mark.parametrize(
-    "value",
-    [
-        "gemma4:cloud",
-        "gpt-oss:120b-cloud",
-        "GEMMA4:CLOUD",
-        "gpt-oss:120b-Cloud",
-        "  gemma4:cloud  ",
-    ],
-    ids=["dos_puntos", "guion", "mayusculas", "mixtas", "con_espacios"],
-)
-def test_model_from_environment_rejects_cloud_models(value):
-    with pytest.raises(ValueError) as raised:
-        application.model_from_environment({"MANGO_OLLAMA_MODEL": value})
-
-    assert "MANGO_OLLAMA_MODEL" in str(raised.value)
-    assert value.strip() in str(raised.value)
-
-
-def test_create_app_refuses_cloud_model(monkeypatch):
-    monkeypatch.setenv("MANGO_OLLAMA_MODEL", "gemma4:cloud")
-
-    with pytest.raises(ValueError) as raised:
-        application.create_app()
-
-    assert "MANGO_OLLAMA_MODEL" in str(raised.value)
-    assert "gemma4:cloud" in str(raised.value)
-
-
-def test_injected_model_skips_cloud_check(monkeypatch):
-    monkeypatch.setenv("MANGO_OLLAMA_MODEL", "gemma4:cloud")
-    chat_model = object()
-
-    app = application.create_app(chat_model=chat_model)
-
-    assert app.state.chat_model is chat_model
+    assert "MANGO_GROQ_API_KEY" in caplog.text
 
 
 def test_startup_creates_database_with_catalog(tmp_path):

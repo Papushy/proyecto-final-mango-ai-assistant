@@ -1,5 +1,5 @@
 # Despliegue: docker compose up -d --build
-# Ollama se ejecuta en el anfitrión, no en un contenedor.
+# El modelo está en Groq: el servidor necesita MANGO_GROQ_API_KEY e internet.
 name: mango
 
 services:
@@ -12,12 +12,10 @@ services:
       # Solo el propio ordenador (T-04 de docs/security.md).
       - "127.0.0.1:8000:8000"
     environment:
-      MANGO_OLLAMA_HOST: http://host.docker.internal:11434
-      MANGO_OLLAMA_MODEL: ${MANGO_OLLAMA_MODEL:-}
+      MANGO_GROQ_API_KEY: ${MANGO_GROQ_API_KEY:-}
+      MANGO_GROQ_MODEL: ${MANGO_GROQ_MODEL:-}
       MANGO_POSTHOG_KEY: ${MANGO_POSTHOG_KEY:-}
       MANGO_POSTHOG_HOST: ${MANGO_POSTHOG_HOST:-}
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
     volumes:
       - data:/app/app/database/data
     healthcheck:

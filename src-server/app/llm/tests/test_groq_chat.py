@@ -178,3 +178,21 @@ def test_transport_errors(error, expected):
 
     with pytest.raises(expected):
         model_with(handler).chat(MESSAGES)
+
+
+@pytest.mark.parametrize(
+    "error, expected",
+    [
+        ({"code": "tool_use_failed", "message": "texto-de-groq"}, "Groq respondió 400 (tool_use_failed)"),
+        ({"code": "con texto libre"}, "Groq respondió 400"),
+        ("texto-de-groq", "Groq respondió 400"),
+    ],
+)
+def test_400_keeps_only_a_plain_error_code(error, expected):
+    def handler(request):
+        return httpx.Response(400, json={"error": error})
+
+    with pytest.raises(RuntimeError) as raised:
+        model_with(handler).chat(MESSAGES)
+
+    assert str(raised.value) == expected

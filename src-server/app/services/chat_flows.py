@@ -104,7 +104,7 @@ def requested_flow(calls: Sequence[ToolCall]) -> ToolCall | None:
 
 def open_flow(
     training_reader: TrainingReader, call: ToolCall, today: date
-) -> ChatMessage:
+) -> ChatMessage | None:
     intent = call.arguments["intent"]
     day = call.arguments.get("day")
     day = normalize_text(day) if isinstance(day, str) else None
@@ -119,6 +119,10 @@ def open_flow(
     days: tuple[str, ...] = ()
     if intent in NEEDS_ROUTINE:
         saved = {routine.weekday for routine in training_reader.get_routines()}
+        if intent == "modify" and day is not None and day not in saved:
+            # Añadir a un día sin rutina la crea: sigue el chat normal, que
+            # propone guardarla y espera la confirmación.
+            return None
         if not saved:
             return ChatMessage("assistant", NO_ROUTINES)
         if day not in saved:

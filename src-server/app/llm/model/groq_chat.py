@@ -1,4 +1,5 @@
 import json
+import re
 from collections import deque
 from collections.abc import Sequence
 from typing import Any
@@ -58,12 +59,13 @@ class GroqChatModel(ChatModel):
             raise ModelTimeoutError() from exc
         except (httpx.NetworkError, httpx.RemoteProtocolError) as exc:
             raise ModelUnavailableError() from exc
-        self._check_status(response.status_code)
+        self._check_status(response)
         return _to_reply(response)
 
-    def _check_status(self, status: int) -> None:
+    def _check_status(self, response: httpx.Response) -> None:
         # El cuerpo del error puede llevar la salida del modelo: no se copia,
-        # para que no llegue al registro.
+        # para que no llegue al registro. Solo su código, si es una palabra.
+        status = response.status_code
         if status == 200:
             return
         if status in (401, 403):
@@ -75,7 +77,17 @@ class GroqChatModel(ChatModel):
             raise RateLimitedError()
         if status >= 500:
             raise ModelUnavailableError()
-        raise RuntimeError(f"Groq respondió {status}")
+        raise RuntimeError(f"Groq respondió {status}{_error_code(response)}")
+
+
+def _error_code(response: httpx.Response) -> str:
+    try:
+        code = response.json()["error"]["code"]
+    except (ValueError, KeyError, TypeError):
+        return ""
+    if isinstance(code, str) and re.fullmatch(r"[a-z_]{1,40}", code):
+        return f" ({code})"
+    return ""
 
 
 def _to_reply(response: httpx.Response) -> ModelReply:

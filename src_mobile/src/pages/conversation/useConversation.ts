@@ -132,6 +132,8 @@ export function useConversation({
       );
       setMessages([...history, { role: reply.role, content: reply.content }]);
       setFlow(reply.flow ?? null);
+      // El servidor puede haber guardado o cambiado una rutina al responder.
+      onRoutinesChanged();
     } catch (caught) {
       const chatError = caught as ChatRequestError;
       setError(chatError.userMessage ?? "No se pudo continuar.");
@@ -162,6 +164,7 @@ export function useConversation({
         { role: reply.role, content: reply.content },
       ]);
       setFlow(reply.flow ?? null);
+      onRoutinesChanged();
     } catch (caught) {
       const chatError = caught as ChatRequestError;
       setError(chatError.userMessage ?? "No se pudo responder.");
@@ -217,6 +220,7 @@ export function useConversation({
         { role: reply.role, content: reply.content },
       ]);
       setFlow(reply.flow ?? null);
+      onRoutinesChanged();
     } catch (caught) {
       const chatError = caught as ChatRequestError;
       setError(chatError.userMessage ?? "No se pudo enviar el mensaje.");

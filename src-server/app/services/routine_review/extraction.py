@@ -1,5 +1,7 @@
 """Llamada al modelo que convierte lo pedido en cambios de la rutina."""
 
+import json
+import re
 from collections.abc import Sequence
 from dataclasses import replace
 
@@ -50,6 +52,11 @@ TOOL_DESCRIPTIONS = {
     EDIT_ROUTINE: "Cambia el nombre o el día de la rutina.",
 }
 CONTEXT_MESSAGES = 4
+# Algunos modelos devuelven una sola llamada por respuesta aunque se pidan
+# varios cambios. Si el mensaje enumera cambios y la respuesta trae una sola
+# llamada, se les pregunta por los que faltan, como mucho esta cantidad de veces.
+MAX_EXTRA_ROUNDS = 3
+LISTS_CHANGES = re.compile(r",|\b(y|e|ni|además|también)\b", re.IGNORECASE)
 
 
 def request_changes(
@@ -72,16 +79,40 @@ def request_changes(
         f"{ADAPT_PROMPT if adapting else EXTRACT_PROMPT}\nRutina guardada del {day_label(routine.weekday)}, "
         f"«{routine.name}»:{exercises}"
     )
-    try:
-        reply = chat_model.chat(
-            [ChatMessage("system", prompt), *messages[-CONTEXT_MESSAGES:]],
-            tuple(
-                replace(tool, description=TOOL_DESCRIPTIONS[tool.name])
-                for tool in tools
-                if tool.name in tools_for(flow)
+    available = tuple(
+        replace(tool, description=TOOL_DESCRIPTIONS[tool.name])
+        for tool in tools
+        if tool.name in tools_for(flow)
+    )
+    conversation = [ChatMessage("system", prompt), *messages[-CONTEXT_MESSAGES:]]
+    several = LISTS_CHANGES.search(messages[-1].content) is not None
+    calls: list[ToolCall] = []
+    for _ in range(1 + (MAX_EXTRA_ROUNDS if several else 0)):
+        try:
+            reply = chat_model.chat(conversation, available)
+        except RuntimeError:
+            # Sin respuesta válida el mensaje sigue por el chat normal.
+            break
+        new = [
+            call
+            for call in reply.tool_calls
+            if call.name in tools_for(flow) and _key(call) not in map(_key, calls)
+        ]
+        if not new:
+            break
+        calls.extend(new)
+        # Con varias llamadas juntas el modelo ya agrupa los cambios.
+        if len(reply.tool_calls) != 1:
+            break
+        conversation += [
+            ChatMessage("assistant", reply.content, tool_calls=reply.tool_calls),
+            *(
+                ChatMessage("tool", "hecho", tool_name=call.name)
+                for call in reply.tool_calls
             ),
-        )
-    except RuntimeError:
-        # Sin respuesta válida el mensaje sigue por el chat normal.
-        return ()
-    return tuple(c for c in reply.tool_calls if c.name in tools_for(flow))
+        ]
+    return tuple(calls)
+
+
+def _key(call: ToolCall) -> tuple[str, str]:
+    return call.name, json.dumps(call.arguments, sort_keys=True).lower()

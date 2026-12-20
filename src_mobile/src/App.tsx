@@ -15,6 +15,13 @@ function App() {
   const handleRoutinesChanged = useCallback(() => {
     setRoutinesVersion((version) => version + 1);
   }, []);
+  // Al volver a las rutinas se recargan: así no queda nada desfasado.
+  const handleTabChange = useCallback((next: AppTab) => {
+    setTab(next);
+    if (next === "routines") {
+      setRoutinesVersion((version) => version + 1);
+    }
+  }, []);
   const handleServerUrl = useCallback((url: string) => {
     setServerBaseUrl(url);
     setServerConfigVersion((version) => version + 1);
@@ -40,7 +47,7 @@ function App() {
 
   return (
     <div className="app-shell">
-      <NavMenu active={tab} onChange={setTab} />
+      <NavMenu active={tab} onChange={handleTabChange} />
       <main className="app-shell__main">
         <div className="app-shell__panel" hidden={tab !== "conversation"}>
           <ConversationPage

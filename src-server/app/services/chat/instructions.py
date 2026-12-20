@@ -18,7 +18,8 @@ from app.services.routine_review.extraction import ADAPT_CHAT_PROMPT
 
 # Sobre el texto normalizado (ver normalize_text).
 _ASKS_SWAP = re.compile(
-    r"\b(recomiend\w*|alternativas?|en vez de|en lugar de|con que)\b"
+    r"\b(recomiend\w*|alternativas?|en vez de|en lugar de|con que|sustitu\w*"
+    r"|por otr[oa]s?|otr[oa]s? ejercicios?)\b"
 )
 
 
@@ -76,7 +77,9 @@ def build_instructions(
         system_prompt += f" {flow_prompt(flow)}"
     if reviewing and flow.intent == "adapt":
         system_prompt += f" {ADAPT_CHAT_PROMPT}"
-    return ChatInstructions(system_prompt, catalog, allowed, mentioned, swapping)
+    return ChatInstructions(
+        system_prompt, catalog, allowed, mentioned, swapping, tuple(joints)
+    )
 
 
 def _catalog(

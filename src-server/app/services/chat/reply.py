@@ -21,7 +21,11 @@ from app.services.chat_tools.definitions import GET_ROUTINE_FOR_DAY, build_tools
 from app.services.data_model.chat_flow import ChatFlow
 from app.services.data_model.chat_message import ChatMessage
 from app.services.data_model.model_reply import ToolResult
-from app.services.exercise_alternatives import alternatives_context
+from app.services.exercise_alternatives import (
+    alternatives_context,
+    follow_up_context,
+    safe_suggestions,
+)
 from app.services.model.chat_model import ChatModel
 from app.services.model.pending_changes import PendingChanges
 from app.services.routine_changes.apply import handle_change
@@ -87,7 +91,15 @@ def reply_to_chat(
     if confirmation is None:
         context = alternatives_context(
             training_reader, messages[-1].content, joints
-        )
+        ) or follow_up_context(training_reader, messages, joints)
+    # Un ejercicio suelto con articulaciones a evitar lo decide el servidor: el
+    # modelo entrevistaba, abría un formulario o solo decía que parase.
+    if context is None and confirmation is None and flow is None and joints:
+        suggestions = safe_suggestions(training_reader, messages, joints)
+        if suggestions is not None:
+            return with_notice(
+                ChatMessage("assistant", suggestions), joints, messages
+            )
     asks_swap = asks_for_swap(context, messages[-1].content)
     # Una respuesta a una propuesta sigue con ella, no abre un flujo.
     if detect_intent and confirmation is None and not asks_swap:

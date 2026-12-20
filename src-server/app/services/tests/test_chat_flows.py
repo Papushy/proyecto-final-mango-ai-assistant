@@ -52,8 +52,16 @@ def test_recommendation_opens_the_form_with_one_model_call(reader, writer):
     assert len(model.calls) == 1
 
 
-@pytest.mark.parametrize("intent", ["modify", "delete", "adapt"])
-@pytest.mark.parametrize("day", [None, "viernes"])
+@pytest.mark.parametrize(
+    "intent, day",
+    [
+        ("modify", None),
+        ("delete", None),
+        ("delete", "viernes"),
+        ("adapt", None),
+        ("adapt", "viernes"),
+    ],
+)
 def test_missing_or_empty_day_offers_days_with_routine(reader, writer, intent, day):
     save(writer, "miercoles")
     save(writer, "lunes")
@@ -62,6 +70,24 @@ def test_missing_or_empty_day_offers_days_with_routine(reader, writer, intent, d
     reply = ask(model, reader, writer, ["cambia mi rutina"], detect_intent=True)
 
     assert reply.flow == ChatFlow(intent, "confirm", None, ("lunes", "miercoles"))
+
+
+def test_modifying_a_day_without_routine_continues_as_normal_chat(reader, writer):
+    save(writer, "lunes")
+    model = FakeChatModel(
+        opening(intent="modify", day="viernes"),
+        ModelReply("¿Creo la rutina del viernes?"),
+    )
+
+    reply = ask(
+        model, reader, writer, ["añade flexiones al viernes"], detect_intent=True
+    )
+
+    assert reply.flow is None
+    assert reply.content.startswith("¿Creo la rutina del viernes?")
+    # La clasificación y la respuesta del chat, con las funciones de escritura.
+    assert len(model.calls) == 2
+    assert set(WRITE_TOOLS) <= set(names(model.tools[1]))
 
 
 @pytest.mark.parametrize("day", ["lunes", "hoy"])

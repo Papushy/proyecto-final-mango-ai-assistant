@@ -15,3 +15,5 @@ class ChatInstructions:
     # Los que nombra el usuario: citarlos no es proponerlos.
     mentioned: list[CatalogExerciseSummary]
     swapping: bool
+    # Las articulaciones que el usuario quiere evitar.
+    joints: tuple[str, ...] = ()

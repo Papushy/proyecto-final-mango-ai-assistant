@@ -43,7 +43,7 @@ def delete(name):
     return ToolCall("delete_exercise", {"routine": "lunes", "exercise": name})
 
 
-def modify(reader, writer, *calls, text="cambia las series, reps y peso", model=None):
+def modify(reader, writer, *calls, text="cambia las series", model=None):
     model = model or FakeChatModel(ModelReply("", calls))
     return reply_to_chat(
         model,
